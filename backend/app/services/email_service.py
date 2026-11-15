@@ -1,20 +1,29 @@
 """
 Email delivery, service-based per spec §45 — business endpoints call
 `email_service.send(...)`, never a provider SDK directly, so a real
-provider (SES/SendGrid/Postmark/etc.) can be dropped in later by
-implementing the same interface without touching any endpoint code.
+provider (SES/SendGrid/Postmark/a plain SMTP mailbox/etc.) can be dropped
+in later by implementing the same interface without touching any endpoint
+code.
 
-This environment has no real SMTP/provider credentials available, so the
-default backend logs the email instead of sending it. That is a Part 1/2
-foundation limitation, not a design choice to keep long-term — swap
-`_backend` for a real provider adapter when credentials exist.
+Without SMTP_HOST configured (see app/config.py), the backend only LOGS
+the email instead of sending it — this was the real cause of OTP codes
+never reaching a user's inbox. Once SMTP_HOST/SMTP_USERNAME/SMTP_PASSWORD/
+SMTP_FROM_EMAIL are set (any ordinary SMTP mailbox — no provider SDK, no
+Resend/SendGrid account required), this module sends real email over
+plain SMTP via Python's standard library.
 
 Per spec §46, only these lifecycle emails exist. There is no generic
 "send any email" business-endpoint entry point, and this module makes it a
 one-line change per email type rather than sprinkling send calls everywhere.
 """
+import asyncio
 import logging
+import smtplib
+import ssl
 from dataclasses import dataclass
+from email.message import EmailMessage as MimeEmailMessage
+
+from app.config import get_settings
 
 logger = logging.getLogger("app.email")
 
@@ -32,13 +41,76 @@ class EmailBackend:
 
 
 class ConsoleEmailBackend(EmailBackend):
-    """Logs instead of sending. Replace with a real provider adapter for production."""
+    """Logs instead of sending. Only used when no SMTP_HOST is configured."""
 
     async def send(self, message: EmailMessage) -> None:
-        logger.info("EMAIL to=%s subject=%r body=%r", message.to, message.subject, message.body)
+        logger.warning(
+            "SMTP_HOST not configured — email NOT sent, only logged: to=%s subject=%r. "
+            "Set SMTP_HOST/SMTP_USERNAME/SMTP_PASSWORD/SMTP_FROM_EMAIL to actually deliver mail.",
+            message.to, message.subject,
+        )
 
 
-_backend: EmailBackend = ConsoleEmailBackend()
+class SMTPEmailBackend(EmailBackend):
+    """Plain SMTP over STARTTLS (587) or implicit SSL (465). Works with any
+    ordinary mailbox or SMTP relay — Hostinger mail, Gmail (app password),
+    Zoho, Brevo, SendGrid's SMTP endpoint, your own mail server, etc."""
+
+    def __init__(self, host: str, port: int, username: str | None, password: str | None,
+                 use_tls: bool, use_ssl: bool, from_email: str, from_name: str) -> None:
+        self._host = host
+        self._port = port
+        self._username = username
+        self._password = password
+        self._use_tls = use_tls
+        self._use_ssl = use_ssl
+        self._from_email = from_email
+        self._from_name = from_name
+
+    def _send_sync(self, message: EmailMessage) -> None:
+        mime = MimeEmailMessage()
+        mime["Subject"] = message.subject
+        mime["From"] = f"{self._from_name} <{self._from_email}>"
+        mime["To"] = message.to
+        mime.set_content(message.body)
+
+        context = ssl.create_default_context()
+        if self._use_ssl:
+            with smtplib.SMTP_SSL(self._host, self._port, context=context, timeout=20) as smtp:
+                if self._username:
+                    smtp.login(self._username, self._password or "")
+                smtp.send_message(mime)
+        else:
+            with smtplib.SMTP(self._host, self._port, timeout=20) as smtp:
+                if self._use_tls:
+                    smtp.starttls(context=context)
+                if self._username:
+                    smtp.login(self._username, self._password or "")
+                smtp.send_message(mime)
+
+    async def send(self, message: EmailMessage) -> None:
+        # smtplib is blocking; run it off the event loop so one slow mail
+        # server never stalls a request handler.
+        await asyncio.to_thread(self._send_sync, message)
+
+
+def _build_backend() -> EmailBackend:
+    settings = get_settings()
+    if not settings.smtp_host:
+        return ConsoleEmailBackend()
+    return SMTPEmailBackend(
+        host=settings.smtp_host,
+        port=settings.smtp_port,
+        username=settings.smtp_username,
+        password=settings.smtp_password,
+        use_tls=settings.smtp_use_tls,
+        use_ssl=settings.smtp_use_ssl,
+        from_email=settings.smtp_from_email or "",
+        from_name=settings.smtp_from_name,
+    )
+
+
+_backend: EmailBackend = _build_backend()
 
 
 async def _send(to: str, subject: str, body: str) -> None:

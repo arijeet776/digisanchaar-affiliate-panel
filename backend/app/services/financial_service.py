@@ -330,20 +330,15 @@ async def network_overview(actor_role: Role) -> dict:
     if actor_role != Role.SUPER_ADMIN:
         raise ForbiddenError("Not authorized")
     overview = await ledger_repository.network_overview()
-    pending, _ = await withdrawal_repository.list_withdrawals(None, None, "requested", 0, 1)
-    approved, _ = await withdrawal_repository.list_withdrawals(None, None, "approved", 0, 1)
-    paid, _ = await withdrawal_repository.list_withdrawals(None, None, "paid", 0, 1)
-    rejected, _ = await withdrawal_repository.list_withdrawals(None, None, "rejected", 0, 1)
-    _, pending_total = await withdrawal_repository.list_withdrawals(None, None, "requested", 0, 1)
-    _, approved_total = await withdrawal_repository.list_withdrawals(None, None, "approved", 0, 1)
-    _, paid_total = await withdrawal_repository.list_withdrawals(None, None, "paid", 0, 1)
-    _, rejected_total = await withdrawal_repository.list_withdrawals(None, None, "rejected", 0, 1)
+    counts = {}
+    for st in ("requested", "approved", "paid", "rejected"):
+        _, counts[st] = await withdrawal_repository.list_withdrawals(None, None, st, 0, 1)
     return {
         **{k: (str(v) if isinstance(v, Decimal) else v) for k, v in overview.items()},
-        "withdrawals_pending_count": pending_total,
-        "withdrawals_approved_count": approved_total,
-        "withdrawals_paid_count": paid_total,
-        "withdrawals_rejected_count": rejected_total,
+        "withdrawals_pending_count": counts["requested"],
+        "withdrawals_approved_count": counts["approved"],
+        "withdrawals_paid_count": counts["paid"],
+        "withdrawals_rejected_count": counts["rejected"],
     }
 
 

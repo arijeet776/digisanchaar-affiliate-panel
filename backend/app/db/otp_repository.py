@@ -111,24 +111,39 @@ async def verify_otp(user_id: str, purpose: OTPPurpose, code: str) -> OtpVerifyR
             )
             return OtpVerifyResult(False, "expired")
 
-        if otp["attempts"] >= otp["max_attempts"]:
+        # Reserve one attempt ATOMICALLY before comparing the code. Checking the
+        # `attempts` value read above is a race: concurrent guesses would all see
+        # the same count and all pass the limit. A conditional $inc lets at most
+        # max_attempts guesses through.
+        reserved = await db[COLLECTION].find_one_and_update(
+            {"_id": otp["_id"], "status": OTPStatus.ACTIVE.value, "attempts": {"$lt": otp["max_attempts"]}},
+            {"$inc": {"attempts": 1}},
+            return_document=True,
+        )
+        if reserved is None:
             await db[COLLECTION].update_one(
-                {"_id": otp["_id"]}, {"$set": {"status": OTPStatus.MAX_ATTEMPTS.value}}
+                {"_id": otp["_id"], "status": OTPStatus.ACTIVE.value},
+                {"$set": {"status": OTPStatus.MAX_ATTEMPTS.value}},
             )
             return OtpVerifyResult(False, "max_attempts")
 
         if not verify_password(code, otp["code_hash"]):
-            new_attempts = otp["attempts"] + 1
-            update = {"attempts": new_attempts}
-            if new_attempts >= otp["max_attempts"]:
-                update["status"] = OTPStatus.MAX_ATTEMPTS.value
-            await db[COLLECTION].update_one({"_id": otp["_id"]}, {"$set": update})
+            if reserved["attempts"] >= reserved["max_attempts"]:
+                await db[COLLECTION].update_one(
+                    {"_id": otp["_id"], "status": OTPStatus.ACTIVE.value},
+                    {"$set": {"status": OTPStatus.MAX_ATTEMPTS.value}},
+                )
             return OtpVerifyResult(False, "invalid_code")
 
-        # Success: one-time use — mark verified so it can never be replayed.
-        await db[COLLECTION].update_one(
-            {"_id": otp["_id"]}, {"$set": {"status": OTPStatus.VERIFIED.value}}
+        # Success: one-time use. Only the request that flips ACTIVE -> VERIFIED
+        # wins, so two concurrent correct submissions cannot both succeed.
+        consumed = await db[COLLECTION].find_one_and_update(
+            {"_id": otp["_id"], "status": OTPStatus.ACTIVE.value},
+            {"$set": {"status": OTPStatus.VERIFIED.value}},
+            return_document=True,
         )
+        if consumed is None:
+            return OtpVerifyResult(False, "not_found")
         return OtpVerifyResult(True)
     except PyMongoError as exc:
         raise ServiceUnavailableError("OTP store unavailable") from exc

@@ -37,7 +37,7 @@ function PublisherProfile({ onLogout }: { onLogout: () => void }) {
         <span className={`qx-badge-corner ${p.email_verified ? "good" : "bad"}`}>{p.email_verified ? "VERIFIED" : "UNVERIFIED"}</span>
         <div className="ic"><IconMail width={22} height={22} /></div>
         <div className="qx-detail-label">Email Address</div>
-        <div className="qx-detail-value" style={{ fontFamily: "ui-monospace, monospace", fontSize: 19 }}>{p.email ?? "—"}</div>
+        <div className="qx-detail-value" style={{ fontFamily: "var(--font-mono)", fontSize: 19 }}>{p.email ?? "—"}</div>
         <div className="qx-csub">Your registered email address</div>
       </div>
       <div className="qx-detail-card">
@@ -55,7 +55,7 @@ function PublisherProfile({ onLogout }: { onLogout: () => void }) {
       <div className="qx-detail-card">
         <div className="ic"><IconCalendar width={22} height={22} /></div>
         <div className="qx-detail-label">Member Since</div>
-        <div className="qx-detail-value" style={{ fontFamily: "ui-monospace, monospace" }}>{p.member_since ? new Date(p.member_since).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "—"}</div>
+        <div className="qx-detail-value" style={{ fontFamily: "var(--font-mono)" }}>{p.member_since ? new Date(p.member_since).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }) : "—"}</div>
         <div className="qx-csub">Date you joined the platform</div>
       </div>
 
@@ -146,7 +146,7 @@ export function ProfilePage() {
         </div>
         <div style={{ marginTop: 14 }}>
           <div className="qx-kpi-label">User ID</div>
-          <div style={{ fontFamily: "monospace", fontSize: 12.5 }}>{user.user_id}</div>
+          <div style={{ fontFamily: "var(--font-mono)", fontSize: 12.5 }}>{user.user_id}</div>
         </div>
         <button className="qx-btn qx-btn-danger" style={{ marginTop: 20 }} onClick={handleLogout}>
           Log out

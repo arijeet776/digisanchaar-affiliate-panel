@@ -148,7 +148,7 @@ export function SecurityOpsPage() {
                 ) : (
                   sessions.map((s) => (
                     <tr key={s.jti}>
-                      <td style={{ fontFamily: "monospace", fontSize: 11.5 }}>{s.jti}</td>
+                      <td style={{ fontFamily: "var(--font-mono)", fontSize: 11.5 }}>{s.jti}</td>
                       <td>{new Date(s.created_at).toLocaleString()}</td>
                       <td>{new Date(s.expires_at).toLocaleString()}</td>
                       <td>

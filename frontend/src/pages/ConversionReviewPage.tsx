@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../components/Common";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 
 // One row per DigiSNR click ID. Each event (Install, Register, KYC, ...) is a badge on that row.
 interface EventRow {
@@ -30,6 +31,7 @@ export function ConversionReviewPage() {
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load conversions"));
   }
   useEffect(load, [page, filter]);
+  useAutoRefresh(load);
 
   async function submit() {
     if (!target) return;

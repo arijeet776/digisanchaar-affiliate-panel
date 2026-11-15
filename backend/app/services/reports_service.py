@@ -123,13 +123,30 @@ async def build_report(
     return {"totals": totals, "rows": rows, "group_by": group_by}
 
 
+def _csv_cell(value) -> str:
+    """Spreadsheet-safe cell: formula-injection neutralised (group keys come from
+    publisher-controlled p1..p10 / sub-ids). Quoting is left to the csv module."""
+    if value is None:
+        return ""
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def report_to_csv(report: dict) -> str:
-    header = "group,clicks,conversions,revenue,payout,margin,conversion_rate_pct"
-    lines = [header]
+    import csv
+    import io
+
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(["group", "clicks", "conversions", "revenue", "payout", "margin", "conversion_rate_pct"])
+
+    def pct(v):
+        return "" if v is None else v
+
     for r in report["rows"]:
-        lines.append(
-            f"{r['key']},{r['clicks']},{r['conversions']},{r['revenue']},{r['payout']},{r['margin']},{r['conversion_rate'] if r['conversion_rate'] is not None else ''}"
-        )
+        w.writerow([_csv_cell(r["key"]), r["clicks"], r["conversions"], r["revenue"], r["payout"],
+                    r["margin"], pct(r["conversion_rate"])])
     t = report["totals"]
-    lines.append(f"TOTAL,{t['clicks']},{t['conversions']},{t['revenue']},{t['payout']},{t['margin']},{t['conversion_rate'] if t['conversion_rate'] is not None else ''}")
-    return "\n".join(lines) + "\n"
+    w.writerow(["TOTAL", t["clicks"], t["conversions"], t["revenue"], t["payout"], t["margin"],
+                pct(t["conversion_rate"])])
+    return buf.getvalue()

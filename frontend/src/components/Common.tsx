@@ -37,9 +37,7 @@ export function KpiCard({
       {metric.available ? (
         <div className="qx-kpi-value">{typeof metric.value === "number" ? (format ? format(metric.value) : metric.value.toLocaleString("en-US")) : metric.value}</div>
       ) : (
-        <div className="qx-kpi-value unavailable" title={metric.reason ?? undefined}>
-          Not yet available
-        </div>
+        <div className="qx-kpi-value unavailable">—</div>
       )}
     </div>
   );

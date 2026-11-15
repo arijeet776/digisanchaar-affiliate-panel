@@ -4,6 +4,7 @@ import { api, ApiError } from "../../api/client";
 import { AppShell } from "../../components/AppShell";
 import { ErrorBanner, KpiCard, LoadingState } from "../../components/Common";
 import { IconCampaign, IconFinancial, IconLink, IconReports, IconUsers } from "../../components/Icons";
+import { useAutoRefresh } from "../../lib/useAutoRefresh";
 
 interface ManagerDashboard {
   manager_id: string;
@@ -19,12 +20,14 @@ export function ManagerDashboardPage() {
   const [data, setData] = useState<ManagerDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     api
       .get<ManagerDashboard>("/manager/dashboard")
       .then((r) => setData(r.data))
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load dashboard"));
-  }, []);
+  };
+  useEffect(load, []);
+  useAutoRefresh(load);
 
   return (
     <AppShell title="Dashboard">

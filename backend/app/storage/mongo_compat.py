@@ -312,7 +312,9 @@ async def run_pipeline(col: AdapterCollection, pipeline: list[dict]) -> list[dic
             rows = [groups[k] for k in order]
         elif name == "$sort":
             for field, direction in reversed(list(spec.items())):
-                rows = sorted(rows, key=lambda r, f=field: (_field(r, f) is None, _field(r, f)), reverse=(direction == -1))
+                # Nulls grouped last; compare non-null values only (None < None would raise TypeError).
+                rows = sorted(rows, key=lambda r, f=field: (_field(r, f) is None, 0 if _field(r, f) is None else _field(r, f)),
+                              reverse=(direction == -1))
         else:
             raise NotImplementedError(f"Aggregation stage {name} is not supported by the storage layer")
     return rows

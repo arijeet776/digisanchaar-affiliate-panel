@@ -73,8 +73,13 @@ async def list_assignable_managers(user: CurrentUser = Depends(_super_admin_only
 async def get_manager(user_id: str, user: CurrentUser = Depends(_super_admin_only)):
     db = get_database()
     from bson import ObjectId
+    from bson.errors import InvalidId
 
-    u = await db["users"].find_one({"_id": ObjectId(user_id), "role": Role.MANAGER.value})
+    try:
+        oid = ObjectId(user_id)
+    except (InvalidId, TypeError) as exc:
+        raise NotFoundError("Manager not found") from exc
+    u = await db["users"].find_one({"_id": oid, "role": Role.MANAGER.value})
     if u is None:
         raise NotFoundError("Manager not found")
     profile = await manager_repository.get_manager_by_user_id(user_id)

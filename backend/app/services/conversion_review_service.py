@@ -138,8 +138,13 @@ async def record_outcome(user: CurrentUser, conversion_id: str, confirm: bool, n
     if updated is None:
         raise ConflictError("Conversion was already decided")
     if current == S.CONFIRMED.value:
-        await financial_service.reverse_earning(
-            conversion_id=conversion_id, reason=note or "Rejected in company report", actor_user_id=user.user_id)
+        try:
+            await financial_service.reverse_earning(
+                conversion_id=conversion_id, reason=note or "Rejected in company report", actor_user_id=user.user_id)
+        except NotFoundError:
+            # Confirmed without a posted earning (e.g. no payout at postback time): nothing to reverse.
+            # The state transition above is already committed, so the rejection must still succeed.
+            pass
     await audit_record(audit_actions.CONVERSION_REPORT_REJECTED, actor_user_id=user.user_id,
                        metadata={"conversion_id": conversion_id, "note": note, "reversed": current == S.CONFIRMED.value})
     return {"conversion": updated, "idempotent": False}

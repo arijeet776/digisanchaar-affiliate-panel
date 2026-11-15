@@ -4,6 +4,7 @@ import { AppShell } from "../../components/AppShell";
 import { CampaignTable, type CampaignRow } from "../../components/CampaignTable";
 import { EmptyState, ErrorBanner } from "../../components/Common";
 import { IconSearch } from "../../components/Icons";
+import { useAutoRefresh } from "../../lib/useAutoRefresh";
 
 interface Approved extends CampaignRow { events: { event_name: string; payout: number }[] }
 
@@ -12,11 +13,13 @@ export function PublisherCampaignsPage() {
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     api.get<Approved[]>("/publisher/campaigns")
       .then((r) => setItems(r.data))
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load campaigns"));
-  }, []);
+  };
+  useEffect(load, []);
+  useAutoRefresh(load);
 
   const q = search.trim().toLowerCase();
   const rows = (items ?? []).filter((c) => !q || c.name.toLowerCase().includes(q) || c.campaign_id.includes(q));

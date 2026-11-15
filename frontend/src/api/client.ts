@@ -1,7 +1,12 @@
 import { clearTokens, getAccessToken, getRefreshToken, setAccessToken, setRefreshToken } from "./tokenStore";
 
 // `||` (not `??`): the Docker build / .env.example set this to an empty string, which must fall back to the relative default.
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api/v1";
+// Trailing slashes stripped: buildUrl joins with a leading-slash path, so "…/api/v1/" would produce "…/api/v1//auth/me".
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
+
+// Auth endpoints must never trigger the transparent refresh: a wrong-password 401 would otherwise
+// be reported as "session expired" and clear tokens, and logout would rotate the session it is revoking.
+const NO_REFRESH_PATH = /^\/auth\/(login|refresh|logout|register)/;
 
 export class ApiError extends Error {
   status: number;
@@ -23,7 +28,8 @@ export function registerSessionExpiredHandler(handler: () => void): void {
 
 let refreshPromise: Promise<boolean> | null = null;
 
-async function tryRefresh(): Promise<boolean> {
+/** Exchanges the stored refresh token for a new pair. Coalesced: concurrent callers share one request (the backend revokes a refresh token on use). */
+export async function refreshSession(): Promise<boolean> {
   const refreshToken = getRefreshToken();
   if (!refreshToken) return false;
 
@@ -105,11 +111,11 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}, _re
     body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
   });
 
-  if (res.status === 401 && !_retried) {
-    const refreshed = await tryRefresh();
-    if (refreshed) {
+  if (res.status === 401 && !NO_REFRESH_PATH.test(path)) {
+    if (!_retried && (await refreshSession())) {
       return apiRequest<T>(path, opts, true);
     }
+    // Refresh failed, or the retried request was still rejected: the session is gone.
     clearTokens();
     onSessionExpired?.();
     const errBody = await parseErrorBody(res);

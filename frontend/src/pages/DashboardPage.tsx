@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 import { ErrorBanner, KpiCard, LoadingState } from "../components/Common";
 import {
   IconCampaign, IconFinancial, IconLink, IconManager, IconReports, IconUsers,
@@ -22,12 +23,14 @@ export function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     api
       .get<DashboardData>("/admin/dashboard")
-      .then((r) => setData(r.data))
+      .then((r) => { setData(r.data); setError(null); })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load dashboard"));
-  }, []);
+  };
+  useEffect(load, []);
+  useAutoRefresh(load);
 
   return (
     <AppShell title="Dashboard">

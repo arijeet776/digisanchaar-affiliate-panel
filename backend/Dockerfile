@@ -1,9 +1,12 @@
 # DigiSanchaar — backend (FastAPI). Portable image: no cloud-provider assumptions.
 FROM python:3.12-slim
 
+# Fail closed by default: ENVIRONMENT=development enables the unauthenticated
+# /auth/_dev/* token-minting endpoints. Override only in a non-production dev container.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1
+    PIP_NO_CACHE_DIR=1 \
+    ENVIRONMENT=production
 
 WORKDIR /srv/backend
 

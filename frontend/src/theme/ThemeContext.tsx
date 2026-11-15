@@ -23,7 +23,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("qx-theme", theme);
+    try {
+      localStorage.setItem("qx-theme", theme);
+    } catch {
+      /* storage unavailable - the theme still applies for this page view */
+    }
   }, [theme]);
 
   const setTheme = (t: Theme) => setThemeState(t);

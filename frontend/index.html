@@ -6,14 +6,15 @@
     <link rel="icon" href="/quantix-logo-mark.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <title>DigiSanchaar</title>
     <script>
       // Applied before the app renders, to avoid a flash of the wrong theme.
       // User's explicit choice (localStorage) always wins; otherwise default
       // to the dark experience (the primary DigiSanchaar visual language).
       (function () {
-        var stored = localStorage.getItem("qx-theme");
+        var stored = null;
+        try { stored = localStorage.getItem("qx-theme"); } catch (e) {}
         var theme = stored === "light" || stored === "dark" ? stored : "dark";
         document.documentElement.setAttribute("data-theme", theme);
         // Global accent: cached server value for first paint; default Deep Yellow.

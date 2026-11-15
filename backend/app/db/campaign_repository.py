@@ -24,6 +24,7 @@ corrupting anything; it can be recovered by retrying the update. Flagged
 here rather than silently accepted.
 """
 import logging
+import re
 import secrets
 from datetime import datetime, timezone
 
@@ -157,6 +158,9 @@ async def create_new_version(campaign_id: str, fields: dict, apply_scope: ApplyS
                 }
             },
         )
+    except DuplicateKeyError as exc:
+        # A concurrent edit already took this version number (unique index on campaign_id+version).
+        raise ConflictError("Campaign was edited concurrently, please reload and retry") from exc
     except PyMongoError as exc:
         raise ServiceUnavailableError("Campaign store unavailable") from exc
 
@@ -207,8 +211,8 @@ async def list_campaigns(
         query["summary.platform"] = platform
     if search:
         query["$or"] = [
-            {"summary.name": {"$regex": search, "$options": "i"}},
-            {"campaign_id": {"$regex": search, "$options": "i"}},
+            {"summary.name": {"$regex": re.escape(search), "$options": "i"}},
+            {"campaign_id": {"$regex": re.escape(search), "$options": "i"}},
         ]
     try:
         total = await db[CAMPAIGNS_COLLECTION].count_documents(query)

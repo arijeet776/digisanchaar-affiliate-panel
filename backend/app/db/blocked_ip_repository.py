@@ -6,10 +6,11 @@ part that actually checks incoming traffic against this collection before
 allowing a click/redirect is Part 5 (spec: "A blocked IP must be checked
 BEFORE click creation, tracking attribution, advertiser redirect").
 """
+import re
 from datetime import datetime, timezone
 
 from bson import ObjectId
-from pymongo.errors import PyMongoError
+from pymongo.errors import DuplicateKeyError, PyMongoError
 
 from app.core.enums import FraudBlockStatus
 from app.core.exceptions import ServiceUnavailableError
@@ -76,6 +77,10 @@ async def create_or_bump(
     }
     try:
         result = await db[COLLECTION].insert_one(doc)
+    except DuplicateKeyError:
+        # A concurrent detection registered this IP after our lookup: count it as a repeat.
+        return await create_or_bump(ip_address, block_reason, campaign_id, publisher_id,
+                                    manager_id, detection_source, actor_user_id)
     except PyMongoError as exc:
         raise ServiceUnavailableError("Fraud registry unavailable") from exc
     doc["_id"] = result.inserted_id
@@ -126,7 +131,7 @@ async def list_blocked_ips(
     if status is not None:
         query["status"] = status.value
     if search:
-        query["ip_address"] = {"$regex": search, "$options": "i"}
+        query["ip_address"] = {"$regex": re.escape(search), "$options": "i"}
     try:
         total = await db[COLLECTION].count_documents(query)
         cursor = db[COLLECTION].find(query).sort("last_detected_at", -1).skip(skip).limit(limit)

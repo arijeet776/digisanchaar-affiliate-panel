@@ -174,7 +174,7 @@ export function PublisherPostbackPage() {
       </div>
 
       <div className="qx-panel">
-        <div className="qx-panel-head"><div className="qx-panel-icon"><IconLink width={20} height={20} /></div><div className="qx-panel-title">Live URL Ingestion Preview</div></div>
+        <div className="qx-panel-head"><div className="qx-panel-icon"><IconLink width={20} height={20} /></div><div className="qx-panel-title">Live URL Preview</div></div>
         <div className="qx-panel-body">
           <div className="qx-url-box" style={{ margin: 0 }}>{preview || "—"}</div>
           <div className="qx-panel-sub" style={{ marginTop: 10 }}>This is an example representing how your tracking receiver will see the request parameters during a standard client conversion process.</div>
@@ -185,7 +185,7 @@ export function PublisherPostbackPage() {
         <div className="qx-hud-head">Connection HUD</div>
         <div className="qx-hud-row"><span>Status</span>{config?.configured && config.enabled ? <span className="qx-status-ok">ACTIVE</span> : <span className="qx-tag">NOT CONFIGURED</span>}</div>
         <div className="qx-hud-row" style={{ flexDirection: "column", alignItems: "stretch", gap: 8 }}>
-          <span>Ingestion Endpoint</span>
+          <span>Postback URL</span>
           <div className="qx-url-box" style={{ margin: 0, fontSize: 13, display: "flex", justifyContent: "space-between", gap: 10, color: "var(--text-primary)" }}>
             <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{config?.url_template ?? "—"}</span>
             {config?.url_template && <button type="button" className="qx-input-action" style={{ position: "static", transform: "none" }}

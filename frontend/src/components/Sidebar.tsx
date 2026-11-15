@@ -42,7 +42,6 @@ const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
   {
     label: "System",
     items: [
-      { to: "/audit-logs", label: "Audit Logs", icon: IconAudit },
       { to: "/security", label: "Security & Sessions", icon: IconShield },
       { to: "/fraud", label: "Fraud & Security", icon: IconShield },
       { to: "/notifications", label: "Notifications", icon: IconNotifications },

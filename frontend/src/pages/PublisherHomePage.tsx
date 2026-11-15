@@ -4,6 +4,7 @@ import { AppShell } from "../components/AppShell";
 import { ErrorBanner, LoadingState } from "../components/Common";
 import { LineChart } from "../components/LineChart";
 import { IconCampaign, IconFinancial, IconLink, IconReports } from "../components/Icons";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 
 interface Totals { conversions: number; earnings: number; pending: number }
 interface PublisherDashboard {
@@ -45,12 +46,14 @@ export function PublisherHomePage() {
   const [data, setData] = useState<PublisherDashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     api
       .get<PublisherDashboard>("/publisher/dashboard")
       .then((r) => setData(r.data))
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load dashboard"));
-  }, []);
+  };
+  useEffect(load, []);
+  useAutoRefresh(load);
 
   const st = data?.stats;
   const cr = (conv: number, clicks: number) => (clicks > 0 ? ((conv / clicks) * 100).toFixed(2) : "0.00");

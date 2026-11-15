@@ -54,7 +54,7 @@ function Tile({ title, items, icon }: { title: string; items: Tally[]; icon: Rea
         <div><div style={{ fontWeight: 700, fontSize: 17 }}>{title}</div>
           <div className="qx-info-label" style={{ margin: 0, letterSpacing: ".2em", fontSize: 11 }}>GLOBAL METRICS</div></div>
       </div>
-      {items.length === 0 ? <div className="qx-dashed-empty">Waiting for ingestion...</div> : items.map((i) => (
+      {items.length === 0 ? <div className="qx-dashed-empty">No data yet.</div> : items.map((i) => (
         <div className="qx-bar-row" key={i.label}>
           <span style={{ width: 90 }}>{i.label}</span>
           <div className="bar"><span style={{ width: `${(i.count / max) * 100}%` }} /></div>
@@ -128,7 +128,7 @@ export function PublisherCampaignDetailPage() {
         <InfoRow label="Earnings Potential" value={d.max_payout != null ? `₹${d.max_payout}` : "—"} icon={<IconFinancial width={22} height={22} />} />
         <InfoRow label="Approval Mode" value={promoteNow ? "Promote Immediately" : "Requires Approval"} icon={<IconShield width={22} height={22} />} />
         <InfoRow label="Tracking Time" value={d.tracking_window_hours ? `${d.tracking_window_hours} Hours` : "Instant"} icon={<IconClock width={22} height={22} />} />
-        <InfoRow label="Categories" value={d.category ? "1 Categories" : "0 Categories"} icon={<IconLayers width={22} height={22} />} />
+        <InfoRow label="Category" value={d.category ?? "None"} icon={<IconLayers width={22} height={22} />} />
         <InfoRow label="Tracked Goals" value={`${d.events.length} Goals`} icon={<IconReports width={22} height={22} />} />
       </div>
 

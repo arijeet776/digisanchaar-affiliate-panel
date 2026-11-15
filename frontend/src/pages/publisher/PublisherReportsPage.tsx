@@ -325,7 +325,7 @@ export function PublisherReportsPage() {
               <div onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Postback URL" style={{ background: "var(--surface)", color: "var(--text)", borderRadius: 16, padding: 20, width: "min(640px, 100%)", maxHeight: "80vh", overflow: "auto", position: "relative" }}>
                 <button type="button" aria-label="Close" onClick={() => setViewUrl(null)} style={{ position: "absolute", top: 10, right: 10, width: 28, height: 28, borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface)", color: "var(--text)", cursor: "pointer", fontSize: 16, lineHeight: 1 }}>×</button>
                 <div style={{ fontWeight: 700, marginBottom: 10 }}>Postback URL (full)</div>
-                <div style={{ fontFamily: "monospace", fontSize: 13, wordBreak: "break-all", background: "var(--surface-2, transparent)", border: "1px solid var(--border)", borderRadius: 10, padding: 12 }}>{viewUrl}</div>
+                <div style={{ fontFamily: "var(--font-mono)", fontSize: 13, wordBreak: "break-all", background: "var(--surface-2, transparent)", border: "1px solid var(--border)", borderRadius: 10, padding: 12 }}>{viewUrl}</div>
               </div>
             </div>
           )}

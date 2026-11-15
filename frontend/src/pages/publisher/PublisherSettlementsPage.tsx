@@ -3,6 +3,7 @@ import { api, ApiError } from "../../api/client";
 import { AppShell } from "../../components/AppShell";
 import { EmptyState, ErrorBanner, Pagination, StatusBadge } from "../../components/Common";
 import { IconFinancial, IconLink, IconReports } from "../../components/Icons";
+import { useAutoRefresh } from "../../lib/useAutoRefresh";
 
 interface Withdrawal {
   withdrawal_id: string; amount: string; status: string; requested_at: string;
@@ -24,11 +25,13 @@ export function PublisherSettlementsPage() {
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     api.get<{ items: Withdrawal[]; total: number }>("/wallet/withdrawals", { page, page_size: PAGE_SIZE })
       .then((r) => { setItems(r.data.items); setTotal(r.data.total); })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load settlements"));
-  }, [page]);
+  };
+  useEffect(load, [page]);
+  useAutoRefresh(load);
 
   const filtered = useMemo(() => {
     const statuses = tab ? tab.split(",") : null;

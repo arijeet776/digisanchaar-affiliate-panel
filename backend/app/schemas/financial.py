@@ -8,7 +8,7 @@ class WithdrawalRequestBody(BaseModel):
     # number straight into Decimal without going through a binary float,
     # so `100.10` in the request body can never become `100.09999...`
     # before it reaches financial_service.to_money's precision check.
-    amount: Decimal = Field(gt=0)
+    amount: Decimal = Field(gt=0, allow_inf_nan=False)
     idempotency_key: str | None = None
 
 
@@ -42,7 +42,7 @@ class ReverseEarningBody(BaseModel):
 
 class AdjustmentBody(BaseModel):
     publisher_id: str
-    amount: Decimal = Field(gt=0)
+    amount: Decimal = Field(gt=0, allow_inf_nan=False)
     direction: str  # 'credit' | 'debit'
     reason: str
 

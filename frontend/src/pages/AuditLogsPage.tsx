@@ -82,8 +82,8 @@ export function AuditLogsPage() {
                 <tr key={i}>
                   <td>{new Date(log.timestamp).toLocaleString()}</td>
                   <td>{log.action.replace(/_/g, " ")}</td>
-                  <td style={{ fontFamily: "monospace", fontSize: 11.5 }}>{log.actor_user_id ?? "—"}</td>
-                  <td style={{ fontFamily: "monospace", fontSize: 11.5 }}>{log.target_user_id ?? "—"}</td>
+                  <td style={{ fontFamily: "var(--font-mono)", fontSize: 11.5 }}>{log.actor_user_id ?? "—"}</td>
+                  <td style={{ fontFamily: "var(--font-mono)", fontSize: 11.5 }}>{log.target_user_id ?? "—"}</td>
                   <td>{log.reason ?? "—"}</td>
                 </tr>
               ))}

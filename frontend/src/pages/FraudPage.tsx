@@ -116,7 +116,7 @@ export function FraudPage() {
             <tbody>
               {rows.map((b) => (
                 <tr key={b.id}>
-                  <td style={{ fontFamily: "monospace" }}>
+                  <td style={{ fontFamily: "var(--font-mono)" }}>
                     {b.ip_address} {b.under_investigation && <span className="qx-badge pending">investigating</span>}
                   </td>
                   <td>{b.block_reason}</td>

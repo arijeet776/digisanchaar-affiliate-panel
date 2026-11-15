@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../components/Common";
 import { api, ApiError } from "../api/client";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 
 interface Overview {
   total_publisher_liability: string;
@@ -87,6 +88,7 @@ export function FinancialsPage() {
   useEffect(loadLedger, [ledgerPage]);
 
   useEffect(load, [status, page]);
+  useAutoRefresh(() => { load(); loadLedger(); });
 
   async function approve(w: Withdrawal) {
     try {

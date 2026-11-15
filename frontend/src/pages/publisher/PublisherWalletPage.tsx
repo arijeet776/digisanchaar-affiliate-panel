@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../../components/Common";
 import { api, ApiError } from "../../api/client";
+import { useAutoRefresh } from "../../lib/useAutoRefresh";
 
 interface WalletSummary {
   publisher_id: string;
@@ -54,6 +55,7 @@ export function PublisherWalletPage() {
   }
 
   useEffect(load, [page]);
+  useAutoRefresh(load);
 
   async function cancel(withdrawalId: string) {
     try {

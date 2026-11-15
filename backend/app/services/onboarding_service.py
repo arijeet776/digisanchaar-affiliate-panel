@@ -211,10 +211,15 @@ async def _notify_application_submitted(user: dict, publisher: dict) -> None:
 async def _atomic_transition(user_id, from_status: AccountStatus, to_status: AccountStatus) -> dict | None:
     """Returns the updated user document if THIS call performed the transition, else None."""
     from bson import ObjectId
+    from bson.errors import InvalidId
 
+    try:
+        oid = ObjectId(user_id)
+    except (InvalidId, TypeError) as exc:  # malformed path id is a client error, not a 500
+        raise NotFoundError("Account not found") from exc
     db = get_database()
     return await db[USERS_COLLECTION].find_one_and_update(
-        {"_id": ObjectId(user_id), "account_status": from_status.value},
+        {"_id": oid, "account_status": from_status.value},
         {"$set": {"account_status": to_status.value, "updated_at": datetime.now(timezone.utc)}},
         return_document=True,
     )

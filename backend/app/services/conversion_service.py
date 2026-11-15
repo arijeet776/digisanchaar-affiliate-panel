@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from app.core import audit_actions
 from app.core.enums import CampaignStatus
 from app.core.exceptions import ValidationAppError
-from app.db import campaign_repository, conversion_repository
+from app.db import campaign_access_repository, campaign_repository, conversion_repository
 from app.db.audit_repository import record as audit_record
 from app.db.mongodb import get_database
 from app.services import postback_adapters, postback_service
@@ -28,9 +28,14 @@ def _idempotency_key(platform: str, canonical: dict, digisnr_click_id: str) -> s
     return f"{platform}|{canonical.get('external_conversion_id') or ''}|{event}|{digisnr_click_id}"
 
 
-async def _resolve_payout(campaign_id: str, event_name: str | None) -> tuple[float | None, str | None]:
+async def _resolve_payout(campaign_id: str, event_name: str | None, publisher_id: str | None = None) -> tuple[float | None, str | None]:
     """Publisher payout comes from the campaign's configured events — the
-    client can never forge it (spec §22). Returns (payout, note)."""
+    client can never forge it (spec §22). Returns (payout, note).
+
+    A publisher's own reach/quality can differ a lot from another
+    publisher's on the same campaign, so a Manager/Admin may set a
+    per-publisher payout override on the campaign_access record (Part 18).
+    When present for this event, it wins over the campaign's default."""
     if not event_name:
         return None, "no_event_supplied"
     campaign = await campaign_repository.get_campaign(campaign_id)
@@ -39,10 +44,18 @@ async def _resolve_payout(campaign_id: str, event_name: str | None) -> tuple[flo
     version = await campaign_repository.get_current_config(campaign)
     if version is None:
         return None, "config_missing"
+    default_payout, default_note = None, "no_matching_event"
     for ev in version.get("events", []):
         if ev["event_name"].lower() == event_name.lower():
-            return ev["payout"], None
-    return None, "no_matching_event"
+            default_payout, default_note = ev["payout"], None
+            break
+    if publisher_id:
+        access = await campaign_access_repository.get(campaign_id, publisher_id)
+        overrides = (access or {}).get("custom_payouts") or {}
+        override = overrides.get(event_name.lower())
+        if override is not None:
+            return override, "custom_payout"
+    return default_payout, default_note
 
 
 async def _awaits_company_report(campaign_id: str) -> bool:
@@ -146,7 +159,9 @@ async def process_inbound(platform: str, token: str, params: dict, request_id: s
             )
         return await finalize("duplicate", 200, conversion_id=existing["conversion_id"], canonical=canonical, click=click)
 
-    payout, payout_note = await _resolve_payout(endpoint["campaign_id"], canonical.get("event") or canonical.get("goal"))
+    payout, payout_note = await _resolve_payout(
+        endpoint["campaign_id"], canonical.get("event") or canonical.get("goal"), click.get("publisher_id")
+    )
     suspicious = await _ip_velocity_flag(click.get("ip"))
     awaits_report = await _awaits_company_report(endpoint["campaign_id"])
 

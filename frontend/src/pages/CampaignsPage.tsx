@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
 import { EmptyState, ErrorBanner, Pagination, StatusBadge } from "../components/Common";
+import { useAutoRefresh } from "../lib/useAutoRefresh";
 
 interface CampaignRow {
   campaign_id: string;
@@ -26,7 +27,7 @@ export function CampaignsPage() {
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = () => {
     api
       .get<CampaignRow[]>("/admin/campaigns", {
         status: status || undefined,
@@ -39,7 +40,9 @@ export function CampaignsPage() {
         setTotal(r.totalCount ?? r.data.length);
       })
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load campaigns"));
-  }, [status, search, page]);
+  };
+  useEffect(load, [status, search, page]);
+  useAutoRefresh(load);
 
   return (
     <AppShell title="Campaigns">

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "../../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../../components/Common";
 import { api, ApiError } from "../../api/client";
+import { useAutoRefresh } from "../../lib/useAutoRefresh";
 
 interface Overview {
   manager_id: string;
@@ -46,6 +47,7 @@ export function ManagerFinancialsPage() {
   }
 
   useEffect(load, [status, page]);
+  useAutoRefresh(load);
 
   async function approve(w: Withdrawal) {
     try {

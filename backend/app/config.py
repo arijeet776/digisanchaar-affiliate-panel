@@ -41,6 +41,9 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     environment: Environment = Environment.DEVELOPMENT
+    # Render sets RENDER=true on every service. On Render we refuse to start unless
+    # ENVIRONMENT=production, because DEVELOPMENT enables the unauthenticated _dev/* endpoints.
+    render: str | None = Field(default=None, validation_alias="RENDER")
 
     # Mongo (operational store)
     mongo_uri: str = "mongodb://localhost:27017"
@@ -79,6 +82,35 @@ class Settings(BaseSettings):
     # via System Settings → Domain & Tracking is authoritative at runtime.
     tracking_base_url: str | None = None
 
+    # Outbound email (OTP, invites, approvals). Plain SMTP — works with any
+    # provider (Hostinger mail, Gmail app password, Zoho, Brevo, SendGrid's
+    # SMTP relay, etc.), no provider SDK required. Leave smtp_host unset to
+    # keep the previous "log only, never actually send" dev behaviour; once
+    # SMTP_HOST is set, email_service switches to really sending mail.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_use_tls: bool = True  # STARTTLS on smtp_port (587). Set false only for an SSL-wrapped port (465).
+    smtp_use_ssl: bool = False
+    smtp_from_email: str | None = None
+    smtp_from_name: str = "DigiSanchaar"
+
+    @model_validator(mode="after")
+    def _email_guard(self) -> "Settings":
+        if self.environment == Environment.PRODUCTION and not self.smtp_host:
+            # Not fatal — the panel must still start — but this is exactly the
+            # silent-OTP-never-arrives bug, so make it loud in the logs.
+            import logging
+
+            logging.getLogger("app.config").warning(
+                "SMTP_HOST is not set in production: OTP/invite/approval emails will only be logged, "
+                "never actually delivered. Set SMTP_HOST/SMTP_USERNAME/SMTP_PASSWORD/SMTP_FROM_EMAIL."
+            )
+        if self.smtp_host and not self.smtp_from_email:
+            raise ValueError("SMTP_FROM_EMAIL must be set when SMTP_HOST is configured")
+        return self
+
     @model_validator(mode="after")
     def _storage_guards(self) -> "Settings":
         if self.storage_backend not in ("mongodb_supabase", "supabase_rest"):
@@ -91,6 +123,19 @@ class Settings(BaseSettings):
                 raise ValueError("SUPABASE_SERVICE_KEY must be set (server-side secret / service_role key)")
             if key.startswith("sb_publishable_") or _jwt_role(key) == "anon":
                 raise ValueError("SUPABASE_SERVICE_KEY is a publishable/anon key; the backend needs the secret/service_role key")
+        return self
+
+    @model_validator(mode="after")
+    def _jwt_secret_present(self) -> "Settings":
+        # Every environment, not only production: an empty HS256 key makes JWTs forgeable.
+        if not (self.jwt_secret_key or "").strip():
+            raise ValueError("JWT_SECRET_KEY must be set (openssl rand -hex 32)")
+        return self
+
+    @model_validator(mode="after")
+    def _render_guard(self) -> "Settings":
+        if self.render and self.environment != Environment.PRODUCTION:
+            raise ValueError("Running on Render but ENVIRONMENT is not 'production'; set ENVIRONMENT=production")
         return self
 
     @model_validator(mode="after")

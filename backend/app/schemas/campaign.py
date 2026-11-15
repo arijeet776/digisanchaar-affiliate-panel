@@ -20,7 +20,7 @@ from app.core.enums import (
 
 class CampaignEvent(BaseModel):
     event_name: str
-    payout: float = Field(ge=0)  # ₹0 is explicitly valid (spec §12 of Part 2 spec, reaffirmed for campaigns)
+    payout: float = Field(ge=0, allow_inf_nan=False)  # ₹0 is explicitly valid (spec §12 of Part 2 spec, reaffirmed for campaigns)
     completion_source: EventCompletionSource
 
     @field_validator("event_name")
@@ -43,8 +43,8 @@ class CampaignConfigFields(BaseModel):
     platform: str | None = None  # free text, spec §9 of Part 1 spec / §15 of Part 3 spec
     postback_platform: PostbackPlatform = PostbackPlatform.CUSTOM
     postback_config: dict = Field(default_factory=dict)
-    payout_min: float | None = Field(default=None, ge=0)
-    payout_max: float | None = Field(default=None, ge=0)
+    payout_min: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    payout_max: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     daily_cap: int | None = Field(default=None, ge=0)  # None/blank = unlimited (spec §17)
     overall_cap: int | None = Field(default=None, ge=0)  # None/blank = unlimited
     events: list[CampaignEvent] = Field(default_factory=list)

@@ -59,7 +59,7 @@ async def request_withdrawal(body: WithdrawalRequestBody, user: CurrentUser = De
     row = await financial_service.request_withdrawal(
         user.role, user.user_id, body.amount, body.idempotency_key, request_id_ctx.get()
     )
-    return _serialize_withdrawal(row)
+    return _serialize_withdrawal_public(row)
 
 
 @router.get("/withdrawals")
@@ -68,19 +68,19 @@ async def list_my_withdrawals(
     user: CurrentUser = Depends(_publisher_only),
 ):
     items, total = await financial_service.list_withdrawals(user.role, user.user_id, None, status, page, page_size)
-    return {"items": [_serialize_withdrawal(w) for w in items], "total": total, "page": page, "page_size": page_size}
+    return {"items": [_serialize_withdrawal_public(w) for w in items], "total": total, "page": page, "page_size": page_size}
 
 
 @router.get("/withdrawals/{withdrawal_id}")
 async def get_my_withdrawal(withdrawal_id: str, user: CurrentUser = Depends(_publisher_only)):
     row = await financial_service.get_withdrawal(user.role, user.user_id, withdrawal_id)
-    return _serialize_withdrawal(row)
+    return _serialize_withdrawal_public(row)
 
 
 @router.post("/withdrawals/{withdrawal_id}/cancel")
 async def cancel_my_withdrawal(withdrawal_id: str, user: CurrentUser = Depends(_publisher_only)):
     row = await financial_service.cancel_withdrawal(user.role, user.user_id, withdrawal_id)
-    return _serialize_withdrawal(row)
+    return _serialize_withdrawal_public(row)
 
 
 def _serialize_ledger(rows: list[dict]) -> list[dict]:
@@ -99,6 +99,12 @@ def _serialize_ledger(rows: list[dict]) -> list[dict]:
         }
         for r in rows
     ]
+
+
+def _serialize_withdrawal_public(w: dict) -> dict:
+    out = _serialize_withdrawal(w)
+    out.pop("manager_id", None)
+    return out
 
 
 def _serialize_withdrawal(w: dict) -> dict:

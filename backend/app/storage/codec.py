@@ -214,6 +214,7 @@ def encode_update(t: dict, update: dict) -> dict:
 def encode_sort(sort) -> dict | None:
     if sort is None:
         return None
-    if isinstance(sort, dict):
-        return {k: (-1 if v in (-1, "desc") else 1) for k, v in sort.items()}
-    return {k: (-1 if d in (-1, "desc") else 1) for k, d in sort}
+    # Supabase qx_order() reads a JSON array of [field, direction] pairs.
+    # An object here is silently ignored by SQL, so pagination lost its order.
+    pairs = sort.items() if isinstance(sort, dict) else sort
+    return [[k, -1 if d in (-1, "desc") else 1] for k, d in pairs]

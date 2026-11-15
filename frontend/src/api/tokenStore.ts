@@ -22,13 +22,23 @@ export function setAccessToken(token: string | null): void {
   accessToken = token;
 }
 
+// Storage can be blocked (privacy modes, disabled site data). Failing closed to "no session"
+// keeps the app rendering the login page instead of throwing before loading is cleared.
 export function getRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_KEY);
+  try {
+    return localStorage.getItem(REFRESH_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export function setRefreshToken(token: string | null): void {
-  if (token) localStorage.setItem(REFRESH_KEY, token);
-  else localStorage.removeItem(REFRESH_KEY);
+  try {
+    if (token) localStorage.setItem(REFRESH_KEY, token);
+    else localStorage.removeItem(REFRESH_KEY);
+  } catch {
+    /* storage unavailable: the session lives in memory for this tab only */
+  }
 }
 
 export function clearTokens(): void {
