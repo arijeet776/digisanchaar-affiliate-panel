@@ -23,7 +23,9 @@ from app.schemas.postbacks import (
     PostbackEndpointSafeResponse,
     PublisherPostbackConfigRequest,
 )
-from app.services import conversion_service, postback_adapters, postback_service
+from pydantic import BaseModel
+
+from app.services import conversion_service, postback_adapters, postback_service, settings_service
 from app.services.macro_engine import PUBLISHER_MACROS
 
 router = APIRouter()
@@ -33,11 +35,28 @@ _super_admin_only = require_role(Role.SUPER_ADMIN)
 _publisher_only = require_role(Role.PUBLISHER)
 
 
+class PostbackIngestionToggleBody(BaseModel):
+    enabled: bool
+
+
 # ---------- Super Admin: Postback Setup (spec §14/§21) ----------
 
 @router.get("/platforms")
 async def platforms(user: CurrentUser = Depends(_super_admin_only)):
     return postback_adapters.PLATFORM_METADATA
+
+
+@router.get("/ingestion-status")
+async def get_ingestion_status(user: CurrentUser = Depends(_super_admin_only)):
+    """Integrations: the global on/off switch for inbound postbacks. Off
+    drops every inbound postback (every platform, every campaign) at the
+    door, independent of each endpoint's own enabled/disabled state."""
+    return await settings_service.get_postback_ingestion_enabled()
+
+
+@router.put("/ingestion-status")
+async def set_ingestion_status(body: PostbackIngestionToggleBody, user: CurrentUser = Depends(_super_admin_only)):
+    return await settings_service.set_postback_ingestion_enabled(body.enabled, user.user_id)
 
 
 @router.post("/endpoints", response_model=PostbackEndpointCreatedResponse)

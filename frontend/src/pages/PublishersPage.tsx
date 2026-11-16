@@ -44,6 +44,8 @@ export function PublishersPage() {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [assignFor, setAssignFor] = useState<{ row: PublisherRow; mode: "approve" | "assign" } | null>(null);
   const [rejectFor, setRejectFor] = useState<PublisherRow | null>(null);
+  const [resetFor, setResetFor] = useState<PublisherRow | null>(null);
+  const [resetResult, setResetResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   function load() {
@@ -105,6 +107,21 @@ export function PublishersPage() {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Rejection failed");
       setRejectFor(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function resetPassword(row: PublisherRow) {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api.post<{ new_password: string }>(`/publishers/${row.user_id}/reset-password`, {});
+      setResetFor(null);
+      setResetResult(r.data.new_password);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Could not reset password");
+      setResetFor(null);
     } finally {
       setBusy(false);
     }
@@ -225,6 +242,9 @@ export function PublishersPage() {
                         <button className="qx-btn qx-btn-sm" disabled={busy} onClick={() => setAssignFor({ row: p, mode: "assign" })} data-testid={`assign-${p.publisher_id}`}>
                           {p.manager_id ? "Change Manager" : "Assign Manager"}
                         </button>
+                        <button className="qx-btn qx-btn-sm" disabled={busy} onClick={() => setResetFor(p)} data-testid={`reset-password-${p.publisher_id}`}>
+                          Reset Password
+                        </button>
                       </div>
                     )}
                   </td>
@@ -243,6 +263,42 @@ export function PublishersPage() {
           onConfirm={(mid) => (assignFor.mode === "approve" ? approve(assignFor.row, mid) : assignLater(assignFor.row, mid))} />
       )}
       {rejectFor && <RejectModal row={rejectFor} busy={busy} onClose={() => setRejectFor(null)} onConfirm={(reason) => reject(rejectFor, reason)} />}
+      {resetFor && (
+        <Modal title="Reset password" onClose={() => setResetFor(null)}>
+          <p className="qx-assign-hint">
+            Set a brand-new password for <b>{resetFor.display_name}</b> ({resetFor.email})? Their current password stops
+            working immediately and they will be logged out everywhere. You will see the new password once — share it
+            with them yourself (call, WhatsApp, etc.); it cannot be shown again after you close this.
+          </p>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <button className="qx-btn qx-btn-sm" disabled={busy} onClick={() => setResetFor(null)}>Cancel</button>
+            <button className="qx-btn qx-btn-sm qx-btn-danger" disabled={busy} onClick={() => resetPassword(resetFor)}>
+              {busy ? "Resetting…" : "Reset password"}
+            </button>
+          </div>
+        </Modal>
+      )}
+      {resetResult && (
+        <Modal title="New password — copy it now" onClose={() => setResetResult(null)}>
+          <p className="qx-assign-hint">
+            This is shown only once. Share it with the publisher yourself, then ask them to change it after they log in.
+          </p>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <code className="qx-mono" style={{ flex: 1, padding: "8px 12px", background: "var(--surface-sunken, var(--bg))", borderRadius: 8, fontSize: 15 }}>
+              {resetResult}
+            </code>
+            <button
+              className="qx-btn qx-btn-sm"
+              onClick={() => { navigator.clipboard?.writeText(resetResult).catch(() => {}); }}
+            >
+              Copy
+            </button>
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+            <button className="qx-btn qx-btn-sm qx-btn-primary" onClick={() => setResetResult(null)}>Done</button>
+          </div>
+        </Modal>
+      )}
     </AppShell>
   );
 }

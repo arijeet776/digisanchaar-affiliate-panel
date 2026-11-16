@@ -54,6 +54,29 @@ export function IntegrationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [ingestionEnabled, setIngestionEnabled] = useState<boolean | null>(null);
+  const [ingestionBusy, setIngestionBusy] = useState(false);
+
+  function loadIngestionStatus() {
+    api.get<{ enabled: boolean }>("/admin/postback/ingestion-status")
+      .then((r) => setIngestionEnabled(r.data.enabled))
+      .catch(() => {});
+  }
+
+  async function toggleIngestion() {
+    if (ingestionEnabled === null) return;
+    const next = !ingestionEnabled;
+    setIngestionBusy(true);
+    setError(null);
+    try {
+      await api.put<{ enabled: boolean }>("/admin/postback/ingestion-status", { enabled: next });
+      setIngestionEnabled(next);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not change postback intake");
+    } finally {
+      setIngestionBusy(false);
+    }
+  }
 
   function loadEndpoints() {
     api.get<Endpoint[]>("/admin/postback/endpoints").then((r) => setEndpoints(r.data)).catch(() => {});
@@ -68,6 +91,7 @@ export function IntegrationsPage() {
       .then((r) => setCampaigns(r.data))
       .catch(() => {});
     loadEndpoints();
+    loadIngestionStatus();
   }, []);
 
   async function createEndpoint(e: FormEvent) {
@@ -113,6 +137,27 @@ export function IntegrationsPage() {
       </div>
 
       <ErrorBanner message={error} />
+
+      <div className="qx-card" style={{ marginBottom: 18 }} data-testid="postback-ingestion-card">
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
+          <div>
+            <div className="qx-section-title" style={{ margin: 0 }}>Postback intake</div>
+            <div className="qx-hint" style={{ marginTop: 4 }}>
+              When off, every inbound postback from every platform and campaign is dropped immediately —
+              nothing is logged or processed, regardless of any individual endpoint's own status below.
+            </div>
+          </div>
+          <button
+            type="button"
+            className={`qx-toggle${ingestionEnabled ? " on" : ""}`}
+            aria-pressed={ingestionEnabled ?? false}
+            aria-label="Toggle postback intake"
+            data-testid="postback-ingestion-toggle"
+            disabled={ingestionEnabled === null || ingestionBusy}
+            onClick={toggleIngestion}
+          />
+        </div>
+      </div>
 
       <div className="qx-card" style={{ marginBottom: 18 }} data-testid="postback-setup-card">
         <form onSubmit={createEndpoint}>

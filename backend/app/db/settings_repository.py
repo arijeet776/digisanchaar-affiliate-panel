@@ -21,6 +21,10 @@ COLLECTION = "system_settings"
 TRACKING_DOMAIN_KEY = "tracking_base_url"
 ACCENT_THEME_KEY = "accent_theme"
 WHATSAPP_GROUP_KEY = "whatsapp_group_link"
+# Global kill-switch (Integrations): when "false", every inbound postback is
+# dropped with a bare 404 before any lookup, campaign check, or processing —
+# regardless of any individual endpoint's own enabled/disabled state.
+POSTBACK_INGESTION_KEY = "postback_ingestion_enabled"
 
 
 async def get_setting(key: str) -> dict | None:

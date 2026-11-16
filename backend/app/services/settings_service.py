@@ -231,3 +231,25 @@ async def update_whatsapp_group_link(raw: str | None, actor_user_id: str) -> dic
         metadata={"cleared": not value},
     )
     return {"whatsapp_group_link": value or None, "updated_at": doc["updated_at"]}
+
+
+async def get_postback_ingestion_enabled() -> dict:
+    """Integrations kill-switch: when disabled, every inbound postback from
+    every platform/campaign is dropped at the door — no DB lookups, no
+    processing — regardless of each endpoint's own enable/disable state."""
+    doc = await settings_repository.get_setting(settings_repository.POSTBACK_INGESTION_KEY)
+    value = (doc or {}).get("value")
+    enabled = value != "false"  # missing/unset defaults to enabled (today's behaviour)
+    return {"enabled": enabled, "updated_at": (doc or {}).get("updated_at")}
+
+
+async def set_postback_ingestion_enabled(enabled: bool, actor_user_id: str) -> dict:
+    before = (await get_postback_ingestion_enabled())["enabled"]
+    doc = await settings_repository.upsert_setting(
+        settings_repository.POSTBACK_INGESTION_KEY, "true" if enabled else "false", actor_user_id
+    )
+    await audit_record(
+        audit_actions.POSTBACK_INGESTION_TOGGLED, actor_user_id=actor_user_id, target_user_id=None,
+        before={"enabled": before}, after={"enabled": enabled},
+    )
+    return {"enabled": enabled, "updated_at": doc["updated_at"]}

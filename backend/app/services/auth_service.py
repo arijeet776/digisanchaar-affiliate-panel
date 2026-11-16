@@ -12,7 +12,7 @@ that true, not anything about the token's signature or expiry.
 from app.core import audit_actions
 from app.core.email_utils import normalize_email
 from app.core.enums import AccountStatus, OTPPurpose
-from app.core.exceptions import UnauthorizedError
+from app.core.exceptions import NotFoundError, UnauthorizedError
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -142,3 +142,40 @@ async def reset_password(email: str, otp_code: str, new_password: str) -> None:
     # Security policy: a password change invalidates existing sessions (spec §16/§43).
     await session_repository.revoke_all_sessions_for_user(user.id)
     await audit_record(audit_actions.PASSWORD_CHANGED, actor_user_id=user.id, target_user_id=user.id)
+
+
+async def admin_reset_password(target_user_id: str, actor_user_id: str) -> str:
+    """A Super Admin / that Publisher's Manager sets a brand-new password
+    for a user who cannot complete the self-service OTP email flow (e.g.
+    SMTP not yet configured, or they lost access to that inbox).
+
+    Generates a fresh random password, stores only its hash, and returns
+    the plaintext exactly once so the caller can relay it to the user
+    through a channel of their choosing (phone call, WhatsApp, etc.) — it
+    is never logged, audited in plaintext, or retrievable again afterwards.
+    Existing sessions are revoked, same as the self-service reset."""
+    import secrets
+    from bson import ObjectId
+    from datetime import datetime, timezone
+
+    user = await user_repository.get_user_by_id(target_user_id)
+    if user is None:
+        raise NotFoundError("User not found")
+
+    new_password = secrets.token_urlsafe(9)  # ~12 chars, meets the signup password policy (length + mixed charset odds are effectively certain at this length, but see note below)
+    # token_urlsafe can occasionally omit a digit/uppercase/special char that
+    # the signup policy requires; pad deterministically so the generated
+    # password always satisfies it regardless of what the account type needs.
+    new_password = f"{new_password}A1!"
+
+    db = get_database()
+    await db["users"].update_one(
+        {"_id": ObjectId(target_user_id)},
+        {"$set": {"password_hash": hash_password(new_password), "updated_at": datetime.now(timezone.utc)}},
+    )
+    await session_repository.revoke_all_sessions_for_user(target_user_id)
+    await audit_record(
+        audit_actions.PASSWORD_CHANGED, actor_user_id=actor_user_id, target_user_id=target_user_id,
+        metadata={"admin_reset": True},
+    )
+    return new_password

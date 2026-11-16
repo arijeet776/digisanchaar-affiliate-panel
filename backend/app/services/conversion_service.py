@@ -12,7 +12,7 @@ from app.core.exceptions import ValidationAppError
 from app.db import campaign_access_repository, campaign_repository, conversion_repository
 from app.db.audit_repository import record as audit_record
 from app.db.mongodb import get_database
-from app.services import postback_adapters, postback_service
+from app.services import postback_adapters, postback_service, settings_service
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +82,10 @@ async def _ip_velocity_flag(ip: str | None) -> bool:
 async def process_inbound(platform: str, token: str, params: dict, request_id: str | None) -> dict:
     """Returns {http_status, body}. Unknown/disabled endpoints get a bare 404 —
     no information about platforms or campaigns leaks to anonymous callers."""
+    if not (await settings_service.get_postback_ingestion_enabled())["enabled"]:
+        # Integrations kill-switch is off: drop every inbound postback before
+        # any lookup — same bare 404 as an unknown endpoint, no distinguishing signal.
+        return {"http_status": 404, "body": {"status": "error"}}
     endpoint = await conversion_repository.get_endpoint_by_token(platform, token)
     if endpoint is None or endpoint["status"] != "active":
         return {"http_status": 404, "body": {"status": "error"}}

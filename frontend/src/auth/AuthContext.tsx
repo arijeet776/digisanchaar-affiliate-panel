@@ -25,12 +25,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  async function loadCurrentUser(): Promise<void> {
+  async function loadCurrentUser(): Promise<CurrentUser | null> {
     try {
       const { data } = await api.get<CurrentUser>("/auth/me");
       setUser(data);
+      return data;
     } catch {
       setUser(null);
+      return null;
     }
   }
 
@@ -84,9 +86,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       setAccessToken(data.access_token);
       setRefreshToken(data.refresh_token);
-      await loadCurrentUser();
+      const me = await loadCurrentUser();
+      if (!me) {
+        // Login itself succeeded, but we could not confirm who logged in
+        // (e.g. a network blip right after). Don't silently navigate the
+        // caller to a blank/looping state — surface it as a real error.
+        throw new Error("Logged in, but could not load your account. Please try again.");
+      }
     } catch (e) {
-      const message = e instanceof ApiError ? e.message : "Unable to log in. Please try again.";
+      const message = e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Unable to log in. Please try again.";
       setError(message);
       throw e;
     }

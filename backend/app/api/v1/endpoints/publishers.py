@@ -150,6 +150,27 @@ async def reject_publisher(
     return {"user_id": user_id, "account_status": updated["account_status"]}
 
 
+@router.post("/{user_id}/reset-password")
+async def reset_publisher_password(user_id: str, user: CurrentUser = Depends(_super_admin_or_manager)):
+    """Super Admin, or that Publisher's own Manager: set a brand-new
+    password when the publisher can't complete the self-service email OTP
+    flow. Returns the new password ONCE — relay it to the publisher
+    yourself; it is never shown again or stored anywhere in plaintext."""
+    from app.core.exceptions import NotFoundError
+    from app.services import auth_service
+
+    profile = await publisher_repository.get_publisher_by_user_id(user_id)
+    if profile is None:
+        raise NotFoundError("Publisher not found")
+    if user.role == Role.MANAGER:
+        manager_profile = await manager_repository.get_manager_by_user_id(user.user_id)
+        if manager_profile is None or manager_profile.get("manager_id") != profile["manager_id"]:
+            raise ForbiddenError("You do not have authority over this Publisher")
+
+    new_password = await auth_service.admin_reset_password(user_id, user.user_id)
+    return {"user_id": user_id, "new_password": new_password}
+
+
 @router.put("/{user_id}/manager")
 async def assign_publisher_manager(
     user_id: str, body: AssignManagerRequest, user: CurrentUser = Depends(require_role(Role.SUPER_ADMIN)),
