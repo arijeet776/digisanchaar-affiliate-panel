@@ -60,9 +60,9 @@ async def admin_report_csv(
         platform=platform, status=status, group_by=group_by,
     )
     return Response(
-        reports_service.report_to_csv(report),
+        reports_service.report_to_csv(report, include_financials=True),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=digisanchaar-report.csv"},
+        headers={"Content-Disposition": f'attachment; filename="digisanchaar-admin-{group_by}-report.csv"'},
     )
 
 
@@ -83,6 +83,30 @@ async def manager_report(
         date_from=date_from, date_to=date_to, campaign_id=campaign_id,
         manager_id=profile["manager_id"],  # server-pinned scope — never the client's
         publisher_id=publisher_id, event=event, group_by=group_by,
+    )
+
+
+@router.get("/manager/export.csv")
+async def manager_report_csv(
+    user: CurrentUser = Depends(_manager_only),
+    date_from: str | None = None,
+    date_to: str | None = None,
+    campaign_id: str | None = None,
+    publisher_id: str | None = None,
+    event: str | None = None,
+    group_by: str = Query(default="publisher", pattern="^(campaign|publisher|event)$"),
+):
+    profile = await manager_repository.get_manager_by_user_id(user.user_id)
+    if profile is None:
+        raise ForbiddenError("Manager profile not found for current user")
+    report = await reports_service.build_report(
+        date_from=date_from, date_to=date_to, campaign_id=campaign_id,
+        manager_id=profile["manager_id"], publisher_id=publisher_id, event=event, group_by=group_by,
+    )
+    return Response(
+        reports_service.report_to_csv(report, include_financials=True),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="digisanchaar-manager-{group_by}-report.csv"'},
     )
 
 
@@ -134,7 +158,7 @@ async def publisher_report_csv(
         row.pop("revenue", None)
         row.pop("margin", None)
     return Response(
-        reports_service.report_to_csv(report),
+        reports_service.report_to_csv(report, include_financials=False),
         media_type="text/csv",
-        headers={"Content-Disposition": "attachment; filename=digisanchaar-report.csv"},
+        headers={"Content-Disposition": f'attachment; filename="digisanchaar-publisher-{group_by}-report.csv"'},
     )

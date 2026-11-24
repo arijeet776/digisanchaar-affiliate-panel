@@ -15,6 +15,7 @@ export function ManagerReportsPage() {
       </div>
       <ReportsView
         endpoint="/admin/reports/manager/summary"
+        exportUrl="/admin/reports/manager/export.csv"
         showFinancials
         showManagerFilter={false}
         campaignsUrl="/manager/campaigns"

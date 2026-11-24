@@ -1,16 +1,30 @@
 """
-Reporting service (Part 8, spec §38/§53). Aggregations are computed from real
-click + conversion records only. Bounded scans (hard cap) keep memory flat;
-the scale ceiling is documented, not hidden.
+Reporting service (Part 8, spec §38/§53).
+
+Money rules (fixed):
+  * Only CONFIRMED conversions earn. `approval_status` of `pending_report`
+    (waiting for the company's report) and `rejected` never contribute to
+    payout / revenue / margin. Legacy rows without the field count as confirmed.
+  * Pending and rejected conversions are still COUNTED separately so the
+    publisher can see what is waiting or was dropped.
+  * Dates are interpreted by the caller in IST (the UI sends +05:30 offsets).
+
+Scans are bounded (MAX_REPORT_SCAN). If a scan hits the bound the response
+carries `truncated: true` so the UI/CSV can say so instead of silently
+under-reporting.
 """
+import csv
+import io
 import logging
 from datetime import datetime, timezone
 
+from app.db import publisher_repository
 from app.db.mongodb import get_database
 
 logger = logging.getLogger(__name__)
 
 MAX_REPORT_SCAN = 20000  # hard bound per report query (spec §68: safe limits)
+_NOT_EARNING = {"pending_report", "rejected"}
 
 
 def _to_float(value) -> float:
@@ -28,6 +42,16 @@ def _parse_dt(value: str | None) -> datetime | None:
         return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
     except ValueError:
         return None
+
+
+_GROUP_KEYS = {"campaign": "campaign_id", "manager": "manager_id", "publisher": "publisher_id", "event": "event"}
+
+
+async def _publisher_label(publisher_id: str, cache: dict[str, str]) -> str:
+    if publisher_id not in cache:
+        pub = await publisher_repository.get_publisher_by_publisher_id(publisher_id)
+        cache[publisher_id] = (pub or {}).get("display_name") or publisher_id
+    return cache[publisher_id]
 
 
 async def build_report(
@@ -64,24 +88,6 @@ async def build_report(
             window["$lte"] = dt_to
         click_q["click_created_at"] = window
         conv_q["conversion_created_at"] = window
-
-    click_counts: dict[str, int] = {}
-    async def click_count(query) -> int:
-        return await db["clicks"].count_documents(query)
-
-    # Clicks per group key
-    group_keys = {"campaign": "campaign_id", "manager": "manager_id", "publisher": "publisher_id", "event": "event"}
-    gk = group_keys.get(group_by, "campaign_id")
-
-    click_totals = await click_count(click_q)
-    # per-group click counts (bounded scan)
-    group_clicks: dict[str, int] = {}
-    if gk != "event":
-        docs = await db["clicks"].find(click_q, {gk: 1}).limit(MAX_REPORT_SCAN).to_list(length=MAX_REPORT_SCAN)
-        for doc in docs:
-            key = doc.get(gk) or "—"
-            group_clicks[key] = group_clicks.get(key, 0) + 1
-
     if platform:
         conv_q["platform"] = platform
     if status:
@@ -89,15 +95,44 @@ async def build_report(
     if event:
         conv_q["event"] = {"$regex": f"^{event}$", "$options": "i"}
 
-    conversions = await db["conversions"].find(conv_q).limit(MAX_REPORT_SCAN).to_list(length=MAX_REPORT_SCAN)
+    gk = _GROUP_KEYS.get(group_by, "campaign_id")
+    truncated = False
 
-    totals = {"clicks": click_totals, "conversions": 0, "revenue": 0.0, "payout": 0.0, "margin": 0.0, "conversion_rate": 0.0}
+    # Clicks (per group + total). Bounded scan.
+    click_totals = await db["clicks"].count_documents(click_q)
+    group_clicks: dict[str, int] = {}
+    if gk != "event":
+        click_docs = await db["clicks"].find(click_q, {gk: 1}).limit(MAX_REPORT_SCAN).to_list(length=MAX_REPORT_SCAN)
+        if len(click_docs) >= MAX_REPORT_SCAN:
+            truncated = True
+        for doc in click_docs:
+            key = str(doc.get(gk) or "—")
+            group_clicks[key] = group_clicks.get(key, 0) + 1
+
+    # Conversions. Classified in Python so legacy rows (no approval_status) behave.
+    conversions = await db["conversions"].find(conv_q).limit(MAX_REPORT_SCAN).to_list(length=MAX_REPORT_SCAN)
+    if len(conversions) >= MAX_REPORT_SCAN:
+        truncated = True
+
+    zero_row = lambda key: {"key": key, "clicks": 0, "conversions": 0, "pending": 0, "rejected": 0,
+                            "revenue": 0.0, "payout": 0.0}
+    totals = {"clicks": click_totals, "conversions": 0, "pending": 0, "rejected": 0,
+              "revenue": 0.0, "payout": 0.0}
     groups: dict[str, dict] = {}
     for conv in conversions:
+        key = str(conv.get(gk) or "—")
+        row = groups.setdefault(key, zero_row(key))
+        approval = conv.get("approval_status") or "confirmed"
+        if approval == "rejected":
+            row["rejected"] += 1
+            totals["rejected"] += 1
+            continue
+        if approval == "pending_report":
+            row["pending"] += 1
+            totals["pending"] += 1
+            continue
         payout = _to_float(conv.get("payout"))
         revenue = _to_float(conv.get("advertiser_revenue"))
-        key = str(conv.get(gk) or "—")
-        row = groups.setdefault(key, {"key": key, "clicks": 0, "conversions": 0, "revenue": 0.0, "payout": 0.0})
         row["conversions"] += 1
         row["payout"] += payout
         row["revenue"] += revenue
@@ -105,22 +140,28 @@ async def build_report(
         totals["payout"] += payout
         totals["revenue"] += revenue
 
+    # Make sure groups that only have clicks still appear.
+    for key in group_clicks:
+        groups.setdefault(key, zero_row(key))
+
+    label_cache: dict[str, str] = {}
     rows = []
     for key, row in groups.items():
         clicks = group_clicks.get(key, 0) if gk != "event" else 0
         row["clicks"] = clicks
-        row["margin"] = round(row["revenue"] - row["payout"], 2)
+        row["label"] = await _publisher_label(key, label_cache) if gk == "publisher_id" and key != "—" else key
         row["conversion_rate"] = round(row["conversions"] / clicks * 100, 2) if clicks else None
         row["revenue"] = round(row["revenue"], 2)
         row["payout"] = round(row["payout"], 2)
+        row["margin"] = round(row["revenue"] - row["payout"], 2)
         rows.append(row)
-    rows.sort(key=lambda r: r["conversions"], reverse=True)
+    rows.sort(key=lambda r: r["payout"], reverse=True)
 
-    totals["margin"] = round(totals["revenue"] - totals["payout"], 2)
     totals["revenue"] = round(totals["revenue"], 2)
     totals["payout"] = round(totals["payout"], 2)
+    totals["margin"] = round(totals["revenue"] - totals["payout"], 2)
     totals["conversion_rate"] = round(totals["conversions"] / click_totals * 100, 2) if click_totals else None
-    return {"totals": totals, "rows": rows, "group_by": group_by}
+    return {"totals": totals, "rows": rows, "group_by": group_by, "truncated": truncated}
 
 
 def _csv_cell(value) -> str:
@@ -132,21 +173,39 @@ def _csv_cell(value) -> str:
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
 
 
-def report_to_csv(report: dict) -> str:
-    import csv
-    import io
-
+def report_to_csv(report: dict, *, include_financials: bool = True) -> str:
+    """CSV for admin / manager / publisher. Publisher exports pass
+    include_financials=False and the revenue/margin columns are omitted
+    entirely (they were popped from the rows, so reading them would crash)."""
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["group", "clicks", "conversions", "revenue", "payout", "margin", "conversion_rate_pct"])
+
+    group_label = {"campaign": "campaign", "publisher": "publisher", "manager": "manager", "event": "event"}.get(
+        report.get("group_by", ""), "group")
+    header = [group_label, "clicks", "conversions", "pending_conversions", "rejected_conversions", "payout"]
+    if include_financials:
+        header += ["revenue", "margin"]
+    header.append("conversion_rate_pct")
+    w.writerow(header)
 
     def pct(v):
         return "" if v is None else v
 
+    def line(name, src):
+        cells = [name, src.get("clicks", 0), src.get("conversions", 0), src.get("pending", 0),
+                 src.get("rejected", 0), src.get("payout", 0)]
+        if include_financials:
+            cells += [src.get("revenue", 0), src.get("margin", 0)]
+        cells.append(pct(src.get("conversion_rate")))
+        w.writerow(cells)
+
     for r in report["rows"]:
-        w.writerow([_csv_cell(r["key"]), r["clicks"], r["conversions"], r["revenue"], r["payout"],
-                    r["margin"], pct(r["conversion_rate"])])
+        name = r.get("label") or r["key"]
+        if r["key"] != name:
+            name = f'{name} ({r["key"]})'
+        line(_csv_cell(name), r)
     t = report["totals"]
-    w.writerow(["TOTAL", t["clicks"], t["conversions"], t["revenue"], t["payout"], t["margin"],
-                pct(t["conversion_rate"])])
+    line("TOTAL", t)
+    if report.get("truncated"):
+        w.writerow([f"NOTE: report hit the {MAX_REPORT_SCAN}-row scan limit; narrow the date range for complete figures"])
     return buf.getvalue()

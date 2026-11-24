@@ -6,8 +6,11 @@ import { IconFinancial, IconLink, IconReports, IconUsers } from "./Icons";
 
 interface ReportRow {
   key: string;
+  label?: string;
   clicks: number;
   conversions: number;
+  pending?: number;
+  rejected?: number;
   revenue?: number;
   payout: number;
   margin?: number;
@@ -15,9 +18,12 @@ interface ReportRow {
 }
 
 interface Report {
+  truncated?: boolean;
   totals: {
     clicks: number;
     conversions: number;
+    pending?: number;
+    rejected?: number;
     revenue?: number;
     payout: number;
     margin?: number;
@@ -30,6 +36,15 @@ interface Report {
 interface CampaignOption {
   campaign_id: string;
   name: string;
+}
+
+// Report dates are IST days (Asia/Kolkata, +05:30), not UTC — otherwise a
+// "24 Nov" filter starts at 05:30 IST and drops the first part of the day.
+function istRange(from: string, to: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (from) out.date_from = `${from}T00:00:00+05:30`;
+  if (to) out.date_to = `${to}T23:59:59+05:30`;
+  return out;
 }
 
 const inr = (v?: number | null) => (v === null || v === undefined ? "—" : `₹${v.toLocaleString("en-IN")}`);
@@ -60,9 +75,7 @@ export function ReportsView({
   const [groupBy, setGroupBy] = useState(groupOptions[0].value);
 
   const load = useCallback(() => {
-    const params: Record<string, string> = { group_by: groupBy };
-    if (dateFrom) params.date_from = `${dateFrom}T00:00:00Z`;
-    if (dateTo) params.date_to = `${dateTo}T23:59:59Z`;
+    const params: Record<string, string> = { group_by: groupBy, ...istRange(dateFrom, dateTo) };
     if (campaignId) params.campaign_id = campaignId;
     if (showManagerFilter && managerId) params.manager_id = managerId;
     if (event) params.event = event;
@@ -80,21 +93,30 @@ export function ReportsView({
 
   async function exportCsv() {
     if (!exportUrl) return;
-    const params = new URLSearchParams({ group_by: groupBy });
-    if (dateFrom) params.set("date_from", `${dateFrom}T00:00:00Z`);
-    if (dateTo) params.set("date_to", `${dateTo}T23:59:59Z`);
+    setError(null);
+    const params = new URLSearchParams({ group_by: groupBy, ...istRange(dateFrom, dateTo) });
     if (campaignId) params.set("campaign_id", campaignId);
+    if (showManagerFilter && managerId) params.set("manager_id", managerId);
     if (event) params.set("event", event);
     const apiBase = import.meta.env.VITE_API_BASE_URL || "/api/v1";
-    const resp = await fetch(`${apiBase}${exportUrl}?${params}`, {
-      headers: { Authorization: `Bearer ${getAccessToken() ?? ""}` },
-    });
-    const blob = await resp.blob();
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "digisanchaar-report.csv";
-    link.click();
-    URL.revokeObjectURL(link.href);
+    try {
+      const resp = await fetch(`${apiBase}${exportUrl}?${params}`, {
+        headers: { Authorization: `Bearer ${getAccessToken() ?? ""}` },
+      });
+      if (!resp.ok) {
+        // Never save an error response as a .csv file.
+        throw new Error(resp.status === 401 ? "Session expired — please log in again." : "Export failed. Please try again.");
+      }
+      const blob = await resp.blob();
+      const stamp = new Date().toISOString().slice(0, 10);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `digisanchaar-${groupBy}-report-${dateFrom || "all"}-to-${dateTo || stamp}.csv`;
+      link.click();
+      URL.revokeObjectURL(link.href);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Export failed. Please try again.");
+    }
   }
 
   const t = report?.totals;
@@ -154,12 +176,19 @@ export function ReportsView({
       </div>
 
       <ErrorBanner message={error} />
+      {report?.truncated && (
+        <div className="qx-callout" style={{ marginBottom: 14 }} data-testid="report-truncated">
+          This report reached its row limit, so totals may be incomplete. Narrow the date range for exact figures.
+        </div>
+      )}
 
       {t && (
         <>
           <div className="qx-kpi-grid">
             <KpiCard label="Clicks" metric={{ available: true, value: t.clicks, reason: null }} icon={IconLink} />
             <KpiCard label="Conversions" metric={{ available: true, value: t.conversions, reason: null }} icon={IconReports} />
+            <KpiCard label="Pending review" metric={{ available: true, value: t.pending ?? 0, reason: null }} icon={IconReports} />
+            <KpiCard label="Rejected" metric={{ available: true, value: t.rejected ?? 0, reason: null }} icon={IconReports} />
             {showFinancials && <KpiCard label="Revenue" metric={{ available: true, value: t.revenue ?? 0, reason: null }} format={(v) => inr(v) ?? "—"} icon={IconFinancial} />}
             <KpiCard label="Payout" metric={{ available: true, value: t.payout, reason: null }} format={(v) => inr(v) ?? "—"} icon={IconFinancial} />
             {showFinancials && <KpiCard label="Margin" metric={{ available: true, value: t.margin ?? 0, reason: null }} format={(v) => inr(v) ?? "—"} icon={IconFinancial} />}
@@ -173,6 +202,8 @@ export function ReportsView({
                   <th style={{ textTransform: "capitalize" }}>{report?.group_by}</th>
                   <th>Clicks</th>
                   <th>Conversions</th>
+                  <th>Pending</th>
+                  <th>Rejected</th>
                   {showFinancials && <th>Revenue</th>}
                   <th>Payout</th>
                   {showFinancials && <th>Margin</th>}
@@ -181,13 +212,15 @@ export function ReportsView({
               </thead>
               <tbody>
                 {report?.rows.length === 0 && (
-                  <tr><td colSpan={7} style={{ color: "var(--text-muted)" }}>No data for the selected filters.</td></tr>
+                  <tr><td colSpan={10} style={{ color: "var(--text-muted)" }}>No data for the selected filters.</td></tr>
                 )}
                 {report?.rows.map((row) => (
                   <tr key={row.key}>
-                    <td>{row.key}</td>
+                    <td>{row.label ?? row.key}</td>
                     <td>{row.clicks}</td>
                     <td>{row.conversions}</td>
+                    <td>{row.pending ?? 0}</td>
+                    <td>{row.rejected ?? 0}</td>
                     {showFinancials && <td className="qx-amount">{inr(row.revenue)}</td>}
                     <td className="qx-amount positive">{inr(row.payout)}</td>
                     {showFinancials && <td className="qx-amount">{inr(row.margin)}</td>}

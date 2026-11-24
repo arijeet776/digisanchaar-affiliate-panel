@@ -16,6 +16,7 @@ import { CampaignDetailPage } from "./pages/CampaignDetailPage";
 import { CampaignEditPage } from "./pages/CampaignEditPage";
 import { TrackingLinksPage } from "./pages/TrackingLinksPage";
 import { ReportsPage } from "./pages/ReportsPage";
+import { DetailedReportsPage } from "./pages/DetailedReportsPage";
 import { FinancialsPage } from "./pages/FinancialsPage";
 import { SecurityOpsPage } from "./pages/SecurityOpsPage";
 import { AccessRequestsPage } from "./pages/AccessRequestsPage";
@@ -89,6 +90,7 @@ export default function App() {
           <Route path="/campaigns/:campaignId/edit" element={<Protected roles={SUPER_ADMIN}><CampaignEditPage /></Protected>} />
           <Route path="/tracking-links" element={<Protected roles={SUPER_ADMIN}><TrackingLinksPage /></Protected>} />
           <Route path="/reports" element={<Protected roles={SUPER_ADMIN}><ReportsPage /></Protected>} />
+          <Route path="/detailed-reports" element={<Protected roles={SUPER_ADMIN}><DetailedReportsPage /></Protected>} />
           <Route path="/financials" element={<Protected roles={SUPER_ADMIN}><FinancialsPage /></Protected>} />
           <Route path="/access-requests" element={<Protected roles={SUPER_ADMIN}><AccessRequestsPage /></Protected>} />
           <Route path="/conversion-review" element={<Protected roles={SUPER_ADMIN}><ConversionReviewPage /></Protected>} />

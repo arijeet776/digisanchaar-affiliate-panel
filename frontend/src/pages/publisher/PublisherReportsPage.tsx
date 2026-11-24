@@ -279,13 +279,13 @@ export function PublisherReportsPage() {
       )}
 
       {tab === "campaign" && (
-        <ReportsView key="campaign" endpoint="/admin/reports/publisher/summary" showFinancials={false} showManagerFilter={false}
+        <ReportsView key="campaign" endpoint="/admin/reports/publisher/summary" exportUrl="/admin/reports/publisher/export.csv" showFinancials={false} showManagerFilter={false}
           groupOptions={[{ value: "campaign", label: "By Campaign" }, { value: "event", label: "By Event" }]}
           campaignsUrl="/publisher/campaigns" />
       )}
 
       {tab === "performance" && (
-        <ReportsView key="performance" endpoint="/admin/reports/publisher/summary" showFinancials={false} showManagerFilter={false}
+        <ReportsView key="performance" endpoint="/admin/reports/publisher/summary" exportUrl="/admin/reports/publisher/export.csv" showFinancials={false} showManagerFilter={false}
           groupOptions={[{ value: "event", label: "By Event" }, { value: "campaign", label: "By Campaign" }]}
           campaignsUrl="/publisher/campaigns" />
       )}
