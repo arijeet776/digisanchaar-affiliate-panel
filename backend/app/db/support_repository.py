@@ -81,7 +81,7 @@ async def create_ticket(
             continue
         except PyMongoError as exc:
             raise ServiceUnavailableError("Could not create support ticket") from exc
-    raise ServiceUnavailableError("Could not allocate a unique ticket id")
+    raise ServiceUnavailableError("We could not create your ticket right now. Please try again.")
 
 
 async def get_ticket_by_id(ticket_id: str) -> dict | None:

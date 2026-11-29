@@ -28,7 +28,7 @@ export function LoginPage() {
     <div className="qx-login-wrap">
       <div className="qx-login-card" data-testid="login-card">
         <BrandLogo />
-        <p className="qx-login-subtitle">Enter your credentials to access your account</p>
+        <p className="qx-login-subtitle">Sign in to continue to your account</p>
         <ErrorBanner message={error} />
         <form onSubmit={handleSubmit}>
           <EmailInput id="email" label="Email" placeholder="name@example.com" value={email} onChange={setEmail}

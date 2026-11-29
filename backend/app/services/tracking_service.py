@@ -126,7 +126,7 @@ async def generate_tracking_link(campaign_id: str, publisher_id: str, actor: Cur
 
     publisher = await publisher_repository.get_publisher_by_publisher_id(publisher_id)
     if publisher is None:
-        raise NotFoundError("Publisher not found")
+        raise NotFoundError("We could not find this publisher. It may have been removed.")
     if not await _publisher_account_active(publisher):
         raise ConflictError("Publisher account is not active")
 
@@ -149,7 +149,7 @@ async def generate_link_for_access(campaign_id: str, publisher_id: str, created_
     assert_campaign_is_traffic_live(campaign)
     publisher = await publisher_repository.get_publisher_by_publisher_id(publisher_id)
     if publisher is None:
-        raise NotFoundError("Publisher not found")
+        raise NotFoundError("We could not find this publisher. It may have been removed.")
     if not await _publisher_account_active(publisher):
         raise ConflictError("Publisher account is not active")
     return await _create_link(campaign, publisher, created_by)

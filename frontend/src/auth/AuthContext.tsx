@@ -91,10 +91,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Login itself succeeded, but we could not confirm who logged in
         // (e.g. a network blip right after). Don't silently navigate the
         // caller to a blank/looping state — surface it as a real error.
-        throw new Error("Logged in, but could not load your account. Please try again.");
+        throw new Error("You are signed in, but we could not load your account details. Please try again.");
       }
     } catch (e) {
-      const message = e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Unable to log in. Please try again.";
+      const message = e instanceof ApiError ? e.message : e instanceof Error ? e.message : "We could not sign you in right now. Please try again.";
       setError(message);
       throw e;
     }

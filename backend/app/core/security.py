@@ -99,9 +99,9 @@ def decode_token(token: str, expected_type: str = "access") -> dict[str, Any]:
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
     except JWTError as exc:
-        raise UnauthorizedError("Invalid or expired token") from exc
+        raise UnauthorizedError("Your session has expired. Please sign in again.") from exc
 
     if payload.get("type") != expected_type:
-        raise UnauthorizedError("Wrong token type")
+        raise UnauthorizedError("Your session is invalid. Please sign in again.")
 
     return payload

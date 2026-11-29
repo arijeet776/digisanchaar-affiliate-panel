@@ -154,11 +154,12 @@ export function RegisterPage() {
 
         {step === "done" && (
           <div data-testid="register-done" style={{ textAlign: "center" }}>
-            <div className="qx-badge pending" style={{ marginBottom: 14 }}>pending approval</div>
-            <h3 style={{ marginBottom: 8 }}>Registration submitted</h3>
+            <div className="qx-badge pending" style={{ marginBottom: 14 }}>Under review</div>
+            <h3 style={{ marginBottom: 8 }}>Thank you for registering</h3>
             <p style={{ fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.6 }}>
-              Your {roleLabel.toLowerCase()} account is <strong>pending Super Admin approval</strong>. You can sign in
-              only after a Super Admin approves it. No email verification is needed.
+              We have received your {roleLabel.toLowerCase()} application and our team is reviewing it. Once it is
+              approved you will be able to sign in with the email and password you just created.
+              If you have not heard back after a while, please contact your account manager or our support team.
             </p>
             <Link to="/login" className="qx-btn qx-btn-primary" style={{ width: "100%", marginTop: 8 }} data-testid="register-done-login-link">
               Go to Sign In

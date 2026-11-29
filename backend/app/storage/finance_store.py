@@ -149,7 +149,7 @@ async def request_withdrawal(publisher_id, manager_id, amount: Decimal, idempote
     if amount <= 0:
         raise ValidationAppError("Withdrawal amount must be greater than zero")
     if amount < MIN_WITHDRAWAL:
-        raise ValidationAppError(f"Minimum withdrawal is ₹{MIN_WITHDRAWAL}")
+        raise ValidationAppError(f"The minimum withdrawal amount is ₹{MIN_WITHDRAWAL}.")
     ad = get_adapter()
     if idempotency_key:
         existing = await ad.find_one(WITHDRAWALS, {"idempotency_key": idempotency_key})
@@ -172,14 +172,14 @@ async def request_withdrawal(publisher_id, manager_id, amount: Decimal, idempote
     except StorageApiError as exc:
         if exc.code == "INSUFFICIENT_BALANCE":
             bal = (await get_balance(None, publisher_id))["available_balance"]
-            raise ValidationAppError(f"Requested amount exceeds available balance (₹{bal})") from exc
+            raise ValidationAppError(f"The requested amount exceeds your available balance of ₹{bal}.") from exc
         raise
     except DuplicateKeyError:
         if idempotency_key:
             existing = await ad.find_one(WITHDRAWALS, {"idempotency_key": idempotency_key})
             if existing:
                 return existing
-        raise ConflictError("Duplicate withdrawal request")
+        raise ConflictError("A similar withdrawal request was just submitted. Please check your withdrawal history before trying again.")
     return results[1]
 
 

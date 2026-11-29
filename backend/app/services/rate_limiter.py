@@ -35,7 +35,7 @@ def check(key: str, limit: int, window_seconds: int) -> None:
         bucket.pop(0)
 
     if len(bucket) >= limit:
-        raise RateLimitError("Too many requests. Please try again later.")
+        raise RateLimitError("Too many attempts in a short time. Please wait a minute and try again.")
 
     bucket.append(now)
 

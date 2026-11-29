@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
+import { fetchAllPages } from "../api/fetchAll";
 import { AppShell } from "../components/AppShell";
 import { ErrorBanner, StatusBadge } from "../components/Common";
 
@@ -87,9 +88,9 @@ export function IntegrationsPage() {
     api.get<Record<string, PlatformMeta>>("/admin/postback/platforms")
       .then((r) => setPlatforms(r.data))
       .catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load platforms"));
-    api.get<CampaignOption[]>("/admin/campaigns", { page_size: 100 })
-      .then((r) => setCampaigns(r.data))
-      .catch(() => {});
+    fetchAllPages<CampaignOption>("/admin/campaigns", (c) => c.campaign_id, {}, 100)
+      .then(setCampaigns)
+      .catch(() => setError("Could not load the campaign list. Please refresh."));
     loadEndpoints();
     loadIngestionStatus();
   }, []);

@@ -49,7 +49,7 @@ async def request_withdrawal(
     if amount <= 0:
         raise ValidationAppError("Withdrawal amount must be greater than zero")
     if amount < MIN_WITHDRAWAL:
-        raise ValidationAppError(f"Minimum withdrawal is ₹{MIN_WITHDRAWAL}")
+        raise ValidationAppError(f"The minimum withdrawal amount is ₹{MIN_WITHDRAWAL}.")
 
     pool = get_pool()
     try:
@@ -69,7 +69,7 @@ async def request_withdrawal(
                 balance = await ledger_repository.get_balance(conn, publisher_id)
                 if amount > balance["available_balance"]:
                     raise ValidationAppError(
-                        f"Requested amount exceeds available balance (₹{balance['available_balance']})"
+                        f"The requested amount exceeds your available balance of ₹{balance['available_balance']}."
                     )
 
                 withdrawal_id = generate_withdrawal_id()
@@ -104,7 +104,7 @@ async def request_withdrawal(
             existing = await conn.fetchrow("SELECT * FROM withdrawals WHERE idempotency_key = $1", idempotency_key)
             if existing:
                 return dict(existing)
-        raise ConflictError("Duplicate withdrawal request")
+        raise ConflictError("A similar withdrawal request was just submitted. Please check your withdrawal history before trying again.")
     except asyncpg.PostgresError as exc:
         if isinstance(exc, asyncpg.CheckViolationError):
             raise ValidationAppError("Invalid withdrawal amount") from exc

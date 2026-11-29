@@ -59,7 +59,7 @@ def _can_view(ticket: dict, actor_role: Role, actor_user_id: str, actor_manager_
 
 async def create_ticket(actor_role: Role, actor_user_id: str, subject: str, category: str, priority: str, message: str) -> dict:
     if actor_role not in (Role.PUBLISHER, Role.MANAGER, Role.SUPER_ADMIN):
-        raise ForbiddenError("Not authorized to create a support ticket")
+        raise ForbiddenError("You do not have permission to create a support ticket.")
     publisher_id, manager_id = await _actor_context(actor_role, actor_user_id)
     doc = await support_repository.create_ticket(
         created_by_user_id=actor_user_id,
@@ -93,7 +93,7 @@ async def list_tickets(actor_role: Role, actor_user_id: str, status: str | None,
         return await support_repository.list_tickets(status, actor_user_id, profile["manager_id"], publisher_ids, skip, page_size)
     if actor_role == Role.PUBLISHER:
         return await support_repository.list_tickets(status, actor_user_id, None, None, skip, page_size)
-    raise ForbiddenError("Not authorized")
+    raise ForbiddenError("You do not have permission to perform this action.")
 
 
 async def get_ticket(actor_role: Role, actor_user_id: str, ticket_id: str) -> dict:

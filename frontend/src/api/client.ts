@@ -80,6 +80,15 @@ function buildUrl(path: string, params?: RequestOptions["params"]): string {
   return url.toString();
 }
 
+/** Turn FastAPI/Pydantic wording into something a person can act on. */
+function friendlyValidation(detail: string): string {
+  const d = detail.toLowerCase();
+  if (d.includes("valid email")) return "Please enter a valid email address.";
+  if (d.includes("at least") && d.includes("character")) return "One of the fields is too short. Please check what you entered.";
+  if (d.includes("field required")) return "Please fill in all required fields.";
+  return "Some of the details you entered are not valid. Please check them and try again.";
+}
+
 async function parseErrorBody(res: Response): Promise<{ code: string; message: string }> {
   try {
     const data = await res.json();
@@ -91,7 +100,7 @@ async function parseErrorBody(res: Response): Promise<{ code: string; message: s
       const detail = Array.isArray(data.detail)
         ? data.detail.map((d: { msg?: string }) => d.msg).join("; ")
         : String(data.detail);
-      return { code: "VALIDATION_ERROR", message: detail };
+      return { code: "VALIDATION_ERROR", message: friendlyValidation(detail) };
     }
   } catch {
     /* fall through */
@@ -105,11 +114,17 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}, _re
   const token = getAccessToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(url, {
-    method: opts.method ?? "GET",
-    headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: opts.method ?? "GET",
+      headers,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    });
+  } catch {
+    // fetch only rejects when no response arrived (offline, DNS, CORS, server asleep).
+    throw new ApiError(0, "NETWORK_ERROR", "We could not reach the server. Please check your internet connection and try again in a moment.");
+  }
 
   if (res.status === 401 && !NO_REFRESH_PATH.test(path)) {
     if (!_retried && (await refreshSession())) {

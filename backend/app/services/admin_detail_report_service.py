@@ -47,8 +47,10 @@ def _filters(*, date_from, date_to, publisher_id, campaign_id, search, event, ap
     return d_from, d_to
 
 
-def _click_query(d_from, d_to, publisher_id, campaign_id, search) -> dict:
+def _click_query(d_from, d_to, publisher_id, campaign_id, search, manager_id=None) -> dict:
     q: dict = {}
+    if manager_id:
+        q["manager_id"] = manager_id  # server-pinned scope for Manager callers
     if publisher_id:
         q["publisher_id"] = publisher_id
     if campaign_id:
@@ -60,8 +62,10 @@ def _click_query(d_from, d_to, publisher_id, campaign_id, search) -> dict:
     return q
 
 
-def _conv_query(d_from, d_to, publisher_id, campaign_id, search, event, approval_status) -> dict:
+def _conv_query(d_from, d_to, publisher_id, campaign_id, search, event, approval_status, manager_id=None) -> dict:
     q: dict = {}
+    if manager_id:
+        q["manager_id"] = manager_id  # server-pinned scope for Manager callers
     if publisher_id:
         q["publisher_id"] = publisher_id
     if campaign_id:
@@ -113,7 +117,7 @@ def _click_out(c: dict, pubs: dict, camps: dict) -> dict:
     }
 
 
-def _conv_out(v: dict, click: dict | None, pubs: dict, camps: dict) -> dict:
+def _conv_out(v: dict, click: dict | None, pubs: dict, camps: dict, hide_financials: bool = False) -> dict:
     payout = v.get("payout")
     revenue = v.get("advertiser_revenue")
     margin = None
@@ -138,7 +142,9 @@ def _conv_out(v: dict, click: dict | None, pubs: dict, camps: dict) -> dict:
         "event": v.get("event"), "goal": v.get("goal"),
         "advertiser_status": v.get("status"),
         "approval_status": v.get("approval_status") or "confirmed",
-        "payout": payout, "advertiser_revenue": revenue, "margin": margin,
+        "payout": payout,
+        "advertiser_revenue": None if hide_financials else revenue,
+        "margin": None if hide_financials else margin,
         "currency": PLATFORM_CURRENCY if payout is not None else None,
         "country": cl.get("country"), "state": cl.get("state"), "city": cl.get("city"), "ip": cl.get("ip"),
         **_p(cl),
@@ -153,7 +159,7 @@ async def _clicks_with_names(q: dict, skip: int, limit: int):
     return total, [_click_out(d, pubs, camps) for d in docs]
 
 
-async def _convs_with_names(q: dict, skip: int, limit: int):
+async def _convs_with_names(q: dict, skip: int, limit: int, hide_financials: bool = False):
     db = get_database()
     total = await db["conversions"].count_documents(q)
     docs = await db["conversions"].find(q).sort("conversion_created_at", -1).skip(skip).limit(limit).to_list(length=limit)
@@ -163,23 +169,23 @@ async def _convs_with_names(q: dict, skip: int, limit: int):
         for c in await db["clicks"].find({"digisnr_click_id": {"$in": list(set(ids))}}).to_list(length=len(ids)):
             clicks[c["digisnr_click_id"]] = c
     pubs, camps = await _name_maps([d.get("publisher_id") for d in docs], [d.get("campaign_id") for d in docs])
-    return total, [_conv_out(d, clicks.get(d.get("digisnr_click_id")), pubs, camps) for d in docs]
+    return total, [_conv_out(d, clicks.get(d.get("digisnr_click_id")), pubs, camps, hide_financials) for d in docs]
 
 
-async def list_clicks(*, page, page_size, date_from, date_to, publisher_id, campaign_id, search) -> dict:
+async def list_clicks(*, page, page_size, date_from, date_to, publisher_id, campaign_id, search, manager_id=None) -> dict:
     d_from, d_to = _filters(date_from=date_from, date_to=date_to, publisher_id=publisher_id,
                             campaign_id=campaign_id, search=search, event=None, approval_status=None)
-    q = _click_query(d_from, d_to, publisher_id, campaign_id, search)
+    q = _click_query(d_from, d_to, publisher_id, campaign_id, search, manager_id)
     total, items = await _clicks_with_names(q, (page - 1) * page_size, min(page_size, MAX_PAGE_SIZE))
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
 async def list_conversions(*, page, page_size, date_from, date_to, publisher_id, campaign_id, search,
-                           event, approval_status) -> dict:
+                           event, approval_status, manager_id=None, hide_financials=False) -> dict:
     d_from, d_to = _filters(date_from=date_from, date_to=date_to, publisher_id=publisher_id,
                             campaign_id=campaign_id, search=search, event=event, approval_status=approval_status)
-    q = _conv_query(d_from, d_to, publisher_id, campaign_id, search, event, approval_status)
-    total, items = await _convs_with_names(q, (page - 1) * page_size, min(page_size, MAX_PAGE_SIZE))
+    q = _conv_query(d_from, d_to, publisher_id, campaign_id, search, event, approval_status, manager_id)
+    total, items = await _convs_with_names(q, (page - 1) * page_size, min(page_size, MAX_PAGE_SIZE), hide_financials)
     return {"items": items, "total": total, "page": page, "page_size": page_size}
 
 
@@ -199,12 +205,12 @@ CONV_COLS = ["conversion_time", "postback_received_at", "conversion_id", "digisn
 
 
 async def export_csv(kind: str, *, date_from, date_to, publisher_id, campaign_id, search, event,
-                     approval_status) -> tuple[str, int, bool]:
+                     approval_status, manager_id=None, hide_financials=False) -> tuple[str, int, bool]:
     d_from, d_to = _filters(date_from=date_from, date_to=date_to, publisher_id=publisher_id,
                             campaign_id=campaign_id, search=search, event=event, approval_status=approval_status)
     db = get_database()
     if kind == "clicks":
-        q = _click_query(d_from, d_to, publisher_id, campaign_id, search)
+        q = _click_query(d_from, d_to, publisher_id, campaign_id, search, manager_id)
         docs = await db["clicks"].find(q).sort("click_created_at", -1).limit(MAX_EXPORT_ROWS + 1).to_list(length=MAX_EXPORT_ROWS + 1)
         truncated = len(docs) > MAX_EXPORT_ROWS
         docs = docs[:MAX_EXPORT_ROWS]
@@ -212,7 +218,7 @@ async def export_csv(kind: str, *, date_from, date_to, publisher_id, campaign_id
         rows = [_click_out(d, pubs, camps) for d in docs]
         cols = CLICK_COLS
     else:
-        q = _conv_query(d_from, d_to, publisher_id, campaign_id, search, event, approval_status)
+        q = _conv_query(d_from, d_to, publisher_id, campaign_id, search, event, approval_status, manager_id)
         docs = await db["conversions"].find(q).sort("conversion_created_at", -1).limit(MAX_EXPORT_ROWS + 1).to_list(length=MAX_EXPORT_ROWS + 1)
         truncated = len(docs) > MAX_EXPORT_ROWS
         docs = docs[:MAX_EXPORT_ROWS]
@@ -222,8 +228,8 @@ async def export_csv(kind: str, *, date_from, date_to, publisher_id, campaign_id
             for c in await db["clicks"].find({"digisnr_click_id": {"$in": list(set(ids))}}).to_list(length=len(ids)):
                 clicks[c["digisnr_click_id"]] = c
         pubs, camps = await _name_maps([d.get("publisher_id") for d in docs], [d.get("campaign_id") for d in docs])
-        rows = [_conv_out(d, clicks.get(d.get("digisnr_click_id")), pubs, camps) for d in docs]
-        cols = CONV_COLS
+        rows = [_conv_out(d, clicks.get(d.get("digisnr_click_id")), pubs, camps, hide_financials) for d in docs]
+        cols = [c for c in CONV_COLS if not (hide_financials and c in ("advertiser_revenue", "margin"))]
 
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")

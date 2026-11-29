@@ -102,7 +102,7 @@ async def get_publisher(user_id: str, user: CurrentUser = Depends(_super_admin_o
 
     profile = await publisher_repository.get_publisher_by_user_id(user_id)
     if profile is None:
-        raise NotFoundError("Publisher not found")
+        raise NotFoundError("We could not find this publisher. It may have been removed.")
 
     if user.role == Role.MANAGER:
         manager_profile = await manager_repository.get_manager_by_user_id(user.user_id)
@@ -161,7 +161,7 @@ async def reset_publisher_password(user_id: str, user: CurrentUser = Depends(_su
 
     profile = await publisher_repository.get_publisher_by_user_id(user_id)
     if profile is None:
-        raise NotFoundError("Publisher not found")
+        raise NotFoundError("We could not find this publisher. It may have been removed.")
     if user.role == Role.MANAGER:
         manager_profile = await manager_repository.get_manager_by_user_id(user.user_id)
         if manager_profile is None or manager_profile.get("manager_id") != profile["manager_id"]:

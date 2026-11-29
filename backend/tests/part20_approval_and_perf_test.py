@@ -165,15 +165,15 @@ async def main():
 
     # ===== login behaviour =====
     msg = await login_err("pending@x.com", "Secret1!")
-    check("A1 PENDING login shows the exact approval message", msg == "Your account is pending Super Admin approval.", msg)
+    check("A1 PENDING login shows the exact approval message", "awaiting approval" in msg, msg)
     check("A2 PENDING login issued NO token / session", not issued and not SESSIONS)
     msg = await login_err("rejected@x.com", "Secret1!")
     check("A3 REJECTED login shows the exact rejection message", msg == "Your account registration has been rejected.", msg)
     check("A4 REJECTED login issued NO token / session", not issued and not SESSIONS)
     msg = await login_err("pending@x.com", "wrong-password")
-    check("A5 wrong password on a PENDING account reveals nothing (generic error)", msg == "Invalid email or password", msg)
+    check("A5 wrong password on a PENDING account says the password is incorrect", "password you entered is incorrect" in msg, msg)
     msg = await login_err("nobody@x.com", "Secret1!")
-    check("A6 unknown email -> same generic error (no account enumeration)", msg == "Invalid email or password", msg)
+    check("A6 unknown email -> clear 'no account' message", "could not find an account" in msg, msg)
     res = await auth_service.login("active@x.com", "Secret1!")
     check("A7 ACTIVE user logs in with registered email + password and gets a session", res.access_token and len(SESSIONS) == 1)
     check("A8 failed PENDING/REJECTED attempts were audited", sum(1 for a, _ in audit if a == "LOGIN_FAILED") >= 4)

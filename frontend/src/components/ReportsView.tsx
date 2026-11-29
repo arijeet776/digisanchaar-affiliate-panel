@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
+import { fetchAllPages } from "../api/fetchAll";
 import { getAccessToken } from "../api/tokenStore";
 import { ErrorBanner, KpiCard } from "./Common";
 import { IconFinancial, IconLink, IconReports, IconUsers } from "./Icons";
@@ -88,7 +89,9 @@ export function ReportsView({
   useEffect(load, [load]);
 
   useEffect(() => {
-    api.get<CampaignOption[]>(campaignsUrl, { page_size: 100 }).then((r) => setCampaigns(r.data)).catch(() => {});
+    fetchAllPages<CampaignOption>(campaignsUrl, (c) => c.campaign_id, {}, 100)
+      .then(setCampaigns)
+      .catch(() => setError("Could not load the campaign list. Please refresh."));
   }, [campaignsUrl]);
 
   async function exportCsv() {

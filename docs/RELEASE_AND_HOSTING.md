@@ -22,7 +22,7 @@ Open `https://<backend-host>/api/v1/health/ready` - it must answer `ready` with 
 
 ## Registration & approval (no email OTP)
 - Signup creates a `PENDING` account (Users tab) and sends no email. Only a Super Admin approves it (Publishers / Managers pages); open-registration publishers can be approved by a Super Admin only.
-- Login: PENDING -> "Your account is pending Super Admin approval."; REJECTED -> "Your account registration has been rejected." No token or session is issued, and every request re-checks the account status in storage.
+- Login: PENDING -> "Your account is awaiting approval…"; REJECTED -> "Your registration was not approved…"; unknown email -> "We could not find an account…"; wrong password -> "The password you entered is incorrect…" No token or session is issued, and every request re-checks the account status in storage.
 - Existing accounts are never auto-activated. Accounts that were PENDING stay PENDING and appear in the approval lists; `email_verified` is no longer used for any decision.
 - Password reset still uses an email code; it needs an email provider (not implemented) or a Super Admin-assisted reset.
 - Every API response carries `Server-Timing` (total ms; storage ms and number of storage calls) for latency measurement.

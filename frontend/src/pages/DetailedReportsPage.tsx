@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { fetchAllPages } from "../api/fetchAll";
 import { getAccessToken } from "../api/tokenStore";
 import { AppShell } from "../components/AppShell";
 import { ErrorBanner, Pagination } from "../components/Common";
@@ -69,12 +71,28 @@ const APPROVAL_LABEL: Record<string, string> = {
   rejected: "Rejected",
 };
 
+type Scope = "admin" | "manager";
+
+/** Super Admin: all publishers. */
 export function DetailedReportsPage() {
+  return <DetailedReports scope="admin" />;
+}
+
+/** Manager: only their own publishers (scope pinned by the server). */
+export function ManagerDetailedReportsPage() {
+  return <DetailedReports scope="manager" />;
+}
+
+function DetailedReports({ scope }: { scope: Scope }) {
+  const isManager = scope === "manager";
+  const base = isManager ? "/manager/detail-reports" : "/admin/detail-reports";
+  const campaignsPath = isManager ? "/manager/campaigns" : "/admin/campaigns";
+  const [searchParams] = useSearchParams();
   const [kind, setKind] = useState<Kind>("conversions");
   const [page, setPage] = useState(1);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [publisherId, setPublisherId] = useState("");
+  const [publisherId, setPublisherId] = useState(searchParams.get("publisher_id") ?? "");
   const [campaignId, setCampaignId] = useState("");
   const [search, setSearch] = useState("");
   const [event, setEvent] = useState("");
@@ -89,22 +107,14 @@ export function DetailedReportsPage() {
 
   // Filter options
   useEffect(() => {
-    api
-      .get<unknown>("/publishers", { page_size: 200 })
-      .then((r) => {
-        const list = Array.isArray(r.data) ? r.data : ((r.data as { items?: unknown[] }).items ?? []);
-        setPublishers(
-          (list as { publisher_id: string; display_name?: string }[]).map((p) => ({
-            id: p.publisher_id,
-            name: p.display_name ? `${p.display_name} (${p.publisher_id})` : p.publisher_id,
-          })),
-        );
-      })
-      .catch(() => {});
-    api
-      .get<{ campaign_id: string; name: string }[]>("/admin/campaigns", { page_size: 200 })
-      .then((r) => setCampaigns(r.data.map((c) => ({ id: c.campaign_id, name: `${c.name} (${c.campaign_id})` }))))
-      .catch(() => {});
+    fetchAllPages<{ publisher_id: string; display_name?: string }>("/publishers", (p) => p.publisher_id, {}, 200)
+      .then((list) =>
+        setPublishers(list.map((p) => ({ id: p.publisher_id, name: p.display_name ? `${p.display_name} (${p.publisher_id})` : p.publisher_id }))),
+      )
+      .catch(() => setError("Could not load the publisher list. Please refresh."));
+    fetchAllPages<{ campaign_id: string; name: string }>(campaignsPath, (c) => c.campaign_id, {}, 100)
+      .then((list) => setCampaigns(list.map((c) => ({ id: c.campaign_id, name: `${c.name} (${c.campaign_id})` }))))
+      .catch(() => setError("Could not load the campaign list. Please refresh."));
   }, []);
 
   // Any filter change goes back to page 1.
@@ -133,8 +143,8 @@ export function DetailedReportsPage() {
     setError(null);
     const params = { ...filterParams(), page, page_size: PAGE_SIZE };
     const req = kind === "clicks"
-      ? api.get<Page<ClickRow>>("/admin/detail-reports/clicks", params)
-      : api.get<Page<ConvRow>>("/admin/detail-reports/conversions", params);
+      ? api.get<Page<ClickRow>>(`${base}/clicks`, params)
+      : api.get<Page<ConvRow>>(`${base}/conversions`, params);
     req
       .then((r) => {
         if (cancelled) return;
@@ -160,7 +170,7 @@ export function DetailedReportsPage() {
     Object.entries(filterParams()).forEach(([k, v]) => q.set(k, String(v)));
     const apiBase = import.meta.env.VITE_API_BASE_URL || "/api/v1";
     try {
-      const resp = await fetch(`${apiBase}/admin/detail-reports/${kind}/export.csv?${q}`, {
+      const resp = await fetch(`${apiBase}${base}/${kind}/export.csv?${q}`, {
         headers: { Authorization: `Bearer ${getAccessToken() ?? ""}` },
       });
       if (!resp.ok) {
@@ -185,12 +195,12 @@ export function DetailedReportsPage() {
   const total = data?.total ?? 0;
 
   return (
-    <AppShell title="Detailed Reports">
+    <AppShell title={isManager ? "My Detailed Reports" : "Detailed Reports"}>
       <div className="qx-page-header">
         <div>
           <div className="qx-page-title">Detailed Reports</div>
           <div className="qx-page-subtitle">
-            Every click and conversion, across all publishers, with the full data for offline reconciliation:
+            Every click and conversion, across {isManager ? "your publishers" : "all publishers"}, with the full data for offline reconciliation:
             click ID, advertiser IDs, p1–p10, event, payout, campaign and time (IST).
           </div>
         </div>
@@ -272,14 +282,14 @@ export function DetailedReportsPage() {
               <tr>
                 <th>Conversion time (IST)</th><th>Conversion ID</th><th>Click ID</th><th>Ext. click ID</th>
                 <th>Click time (IST)</th><th>Publisher</th><th>Campaign</th><th>Event / goal</th>
-                <th>Advertiser status</th><th>Approval</th><th>Payout</th><th>Revenue</th><th>Margin</th>
+                <th>Advertiser status</th><th>Approval</th><th>Payout</th>{!isManager && <><th>Revenue</th><th>Margin</th></>}
                 <th>Country</th><th>State</th><th>City</th><th>IP</th>
                 {P_KEYS.map((k) => <th key={k}>{k}</th>)}
               </tr>
             </thead>
             <tbody>
-              {loading && !convs && <tr><td colSpan={34} style={{ color: "var(--text-muted)" }}>Loading…</td></tr>}
-              {convs?.items.length === 0 && <tr><td colSpan={34} style={{ color: "var(--text-muted)" }}>No conversions match these filters.</td></tr>}
+              {loading && !convs && <tr><td colSpan={isManager ? 32 : 34} style={{ color: "var(--text-muted)" }}>Loading…</td></tr>}
+              {convs?.items.length === 0 && <tr><td colSpan={isManager ? 32 : 34} style={{ color: "var(--text-muted)" }}>No conversions match these filters.</td></tr>}
               {convs?.items.map((r) => (
                 <tr key={r.conversion_id}>
                   <td>{formatIST(r.conversion_time)}</td>
@@ -293,8 +303,8 @@ export function DetailedReportsPage() {
                   <td>{dash(r.advertiser_status)}</td>
                   <td>{APPROVAL_LABEL[r.approval_status] ?? r.approval_status}</td>
                   <td className="qx-amount positive">{money(r.payout)}</td>
-                  <td className="qx-amount">{money(r.advertiser_revenue)}</td>
-                  <td className="qx-amount">{money(r.margin)}</td>
+                  {!isManager && <td className="qx-amount">{money(r.advertiser_revenue)}</td>}
+                  {!isManager && <td className="qx-amount">{money(r.margin)}</td>}
                   <td>{dash(r.country)}</td><td>{dash(r.state)}</td><td>{dash(r.city)}</td><td className="qx-mono">{dash(r.ip)}</td>
                   {P_KEYS.map((k) => <td key={k} className="qx-mono">{dash(r[k])}</td>)}
                 </tr>

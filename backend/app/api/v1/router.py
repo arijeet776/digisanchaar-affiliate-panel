@@ -26,6 +26,7 @@ from app.api.v1.endpoints import (
     purge,
     reports,
     admin_detail_reports,
+    manager_detail_reports,
     settings,
     wallet,
     support,
@@ -63,6 +64,7 @@ api_router.include_router(publisher.router, prefix="/publisher", tags=["publishe
 # --- Part 8 (reporting) ---
 api_router.include_router(reports.router, prefix="/admin/reports", tags=["admin:reports"])
 api_router.include_router(admin_detail_reports.router, prefix="/admin/detail-reports", tags=["admin:detail-reports"])
+api_router.include_router(manager_detail_reports.router, prefix="/manager/detail-reports", tags=["manager:detail-reports"])
 api_router.include_router(click_reports.router, prefix="/click-reports", tags=["click-reports"])
 # --- Part 10 (integrations / machine API / webhooks) ---
 api_router.include_router(integrations.router, prefix="/admin/integrations", tags=["admin:integrations"])

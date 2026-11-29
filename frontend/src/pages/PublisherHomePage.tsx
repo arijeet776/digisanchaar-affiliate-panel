@@ -30,11 +30,20 @@ interface PublisherDashboard {
 
 const inr = (v: number) => `₹${v.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
 
-function StatCard({ icon, label, value, hint }: { icon: ReactNode; label: string; value: string; hint?: ReactNode }) {
+const TONE = {
+  blue: { fg: "#2563eb", bg: "rgba(37,99,235,.12)" },
+  green: { fg: "#059669", bg: "rgba(5,150,105,.12)" },
+  amber: { fg: "#d97706", bg: "rgba(217,119,6,.14)" },
+  violet: { fg: "#7c3aed", bg: "rgba(124,58,237,.12)" },
+} as const;
+type Tone = keyof typeof TONE;
+
+function StatCard({ icon, label, value, hint, tone = "blue" }: { icon: ReactNode; label: string; value: string; hint?: ReactNode; tone?: Tone }) {
+  const t = TONE[tone];
   return (
     <div className="qx-stat-card">
       <div className="qx-stat-watermark">{icon}</div>
-      <div className="qx-stat-icon">{icon}</div>
+      <div className="qx-stat-icon" style={{ color: t.fg, background: t.bg }}>{icon}</div>
       <div className="qx-stat-label">{label}</div>
       <div className="qx-stat-value">{value}</div>
       {hint && <div className="qx-stat-hint">{hint}</div>}
@@ -70,22 +79,27 @@ export function PublisherHomePage() {
         </div>
       </div>
 
+      {/* Dashboard-only: bolder outlines on every box. Scoped so other pages are untouched. */}
+      <style>{`
+        .pubdash .qx-stat-card,
+        .pubdash .qx-card { border: 2px solid var(--border-strong); }
+      `}</style>
       <ErrorBanner message={error} />
       {!data && !error && <LoadingState variant="kpis" rows={8} />}
 
       {data && st && (
-        <>
+        <div className="pubdash">
           <div className="qx-stat-grid qx-stat-grid-hiq">
-            <StatCard icon={<IconLink width={22} height={22} />} label={`${st.month_label} Clicks`} value={st.month.clicks.toLocaleString("en-US")} />
-            <StatCard icon={<IconReports width={22} height={22} />} label={`${st.month_label} Conversions`} value={st.month.conversions.toLocaleString("en-US")}
+            <StatCard tone="blue" icon={<IconLink width={22} height={22} />} label={`${st.month_label} Clicks`} value={st.month.clicks.toLocaleString("en-US")} />
+            <StatCard tone="violet" icon={<IconReports width={22} height={22} />} label={`${st.month_label} Conversions`} value={st.month.conversions.toLocaleString("en-US")}
               hint={<><span className="qx-up">↗ {cr(st.month.conversions, st.month.clicks)}%</span> CR</>} />
-            <StatCard icon={<IconFinancial width={22} height={22} />} label={`${st.month_label} Earnings`} value={inr(st.month.earnings)} />
-            <StatCard icon={<IconFinancial width={22} height={22} />} label={`${st.month_label} Pending`} value={inr(st.month.pending)} />
-            <StatCard icon={<IconLink width={22} height={22} />} label="Lifetime Clicks" value={data.clicks.toLocaleString("en-US")} />
-            <StatCard icon={<IconReports width={22} height={22} />} label="Lifetime Conversions" value={st.lifetime.conversions.toLocaleString("en-US")}
+            <StatCard tone="green" icon={<IconFinancial width={22} height={22} />} label={`${st.month_label} Earnings`} value={inr(st.month.earnings)} />
+            <StatCard tone="amber" icon={<IconFinancial width={22} height={22} />} label={`${st.month_label} Pending`} value={inr(st.month.pending)} />
+            <StatCard tone="blue" icon={<IconLink width={22} height={22} />} label="Lifetime Clicks" value={data.clicks.toLocaleString("en-US")} />
+            <StatCard tone="violet" icon={<IconReports width={22} height={22} />} label="Lifetime Conversions" value={st.lifetime.conversions.toLocaleString("en-US")}
               hint={<><span className="qx-up">↗ {cr(st.lifetime.conversions, data.clicks)}%</span> CR</>} />
-            <StatCard icon={<IconFinancial width={22} height={22} />} label="Lifetime Earnings" value={inr(st.lifetime.earnings)} />
-            <StatCard icon={<IconFinancial width={22} height={22} />} label="Lifetime Pending" value={inr(st.lifetime.pending)} />
+            <StatCard tone="green" icon={<IconFinancial width={22} height={22} />} label="Lifetime Earnings" value={inr(st.lifetime.earnings)} />
+            <StatCard tone="amber" icon={<IconFinancial width={22} height={22} />} label="Lifetime Pending" value={inr(st.lifetime.pending)} />
           </div>
 
           <div className="qx-chart-grid">
@@ -124,7 +138,7 @@ export function PublisherHomePage() {
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
     </AppShell>
   );

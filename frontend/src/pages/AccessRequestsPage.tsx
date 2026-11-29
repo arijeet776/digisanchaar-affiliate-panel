@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
+import { fetchAllPages } from "../api/fetchAll";
+import { useAuth } from "../auth/AuthContext";
 import { AppShell } from "../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../components/Common";
 
@@ -17,6 +19,8 @@ interface Row {
 }
 const PAGE_SIZE = 20;
 
+interface Option { id: string; label: string }
+
 export function AccessRequestsPage() {
   const [items, setItems] = useState<Row[]>([]);
   const [total, setTotal] = useState(0);
@@ -26,8 +30,47 @@ export function AccessRequestsPage() {
   const [payoutFor, setPayoutFor] = useState<Row | null>(null);
   const [payoutValues, setPayoutValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const { user } = useAuth();
+  const [assignOpen, setAssignOpen] = useState(false);
+  const [assignCampaigns, setAssignCampaigns] = useState<Option[]>([]);
+  const [assignPublishers, setAssignPublishers] = useState<Option[]>([]);
+  const [assignCampaign, setAssignCampaign] = useState("");
+  const [assignPublisher, setAssignPublisher] = useState("");
+  const [assignError, setAssignError] = useState<string | null>(null);
+  const [assignBusy, setAssignBusy] = useState(false);
+
+  function openAssign() {
+    setAssignOpen(true);
+    setAssignError(null);
+    setAssignCampaign("");
+    setAssignPublisher("");
+    const campaignsPath = user?.role === "manager" ? "/manager/campaigns" : "/admin/campaigns";
+    fetchAllPages<{ campaign_id: string; name: string }>(campaignsPath, (c) => c.campaign_id, { status: "active" }, 100)
+      .then((list) => setAssignCampaigns(list.map((c) => ({ id: c.campaign_id, label: `${c.name} (${c.campaign_id})` }))))
+      .catch(() => setAssignError("Could not load the campaign list. Please close this window and try again."));
+    fetchAllPages<{ publisher_id: string; display_name: string }>("/publishers", (p) => p.publisher_id, { status: "active" }, 200)
+      .then((list) => setAssignPublishers(list.map((p) => ({ id: p.publisher_id, label: `${p.display_name} (${p.publisher_id})` }))))
+      .catch(() => setAssignError("Could not load the publisher list. Please close this window and try again."));
+  }
+
+  async function submitAssign() {
+    setAssignBusy(true);
+    setAssignError(null);
+    try {
+      await api.post(`/campaign-access/${assignCampaign}/assign`, { publisher_id: assignPublisher });
+      setAssignOpen(false);
+      setPage(1);
+      setStatus("approved"); // show the new grant so its payout can be adjusted right away
+      load();
+    } catch (e) {
+      setAssignError(e instanceof ApiError ? e.message : "Could not give this publisher access. Please try again.");
+    } finally {
+      setAssignBusy(false);
+    }
+  }
 
   function load() {
+    setError(null);
     api
       .get<{ items: Row[]; total: number }>("/campaign-access/applications", { status: status || undefined, page, page_size: PAGE_SIZE })
       .then((r) => { setItems(r.data.items); setTotal(r.data.total); })
@@ -35,13 +78,15 @@ export function AccessRequestsPage() {
   }
   useEffect(load, [page, status]);
 
-  async function decide(id: string, action: "approve" | "reject", customPayouts?: Record<string, number>) {
+  async function decide(id: string, action: "approve" | "reject", customPayouts?: Record<string, number>): Promise<boolean> {
     setError(null);
     try {
       await api.post(`/campaign-access/applications/${id}/${action}`, customPayouts ? { custom_payouts: customPayouts } : {});
       load();
+      return true;
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Action failed");
+      return false;
     }
   }
 
@@ -75,7 +120,8 @@ export function AccessRequestsPage() {
         await api.patch(`/campaign-access/applications/${payoutFor.access_id}/payout`, { custom_payouts: customPayouts });
         load();
       } else {
-        await decide(payoutFor.access_id, "approve", Object.keys(customPayouts).length ? customPayouts : undefined);
+        const ok = await decide(payoutFor.access_id, "approve", Object.keys(customPayouts).length ? customPayouts : undefined);
+        if (!ok) return; // keep the window open so nothing is lost; the error banner explains why
       }
       setPayoutFor(null);
     } catch (e) {
@@ -92,12 +138,17 @@ export function AccessRequestsPage() {
           <div className="qx-page-title">Access Requests</div>
           <div className="qx-page-subtitle">Publishers requesting to promote campaigns that require approval.</div>
         </div>
-        <select className="qx-select" value={status} onChange={(e) => { setPage(1); setStatus(e.target.value); }} aria-label="Filter status">
-          <option value="pending">Pending</option>
-          <option value="approved">Approved</option>
-          <option value="rejected">Rejected</option>
-          <option value="">All</option>
-        </select>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button className="qx-btn qx-btn-primary" onClick={openAssign} data-testid="assign-publisher-button">
+            + Give publisher access
+          </button>
+          <select className="qx-select" value={status} onChange={(e) => { setPage(1); setStatus(e.target.value); }} aria-label="Filter status">
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="">All</option>
+          </select>
+        </div>
       </div>
       <ErrorBanner message={error} />
       {items.length === 0 ? <EmptyState message="No requests." /> : (
@@ -136,6 +187,37 @@ export function AccessRequestsPage() {
         </div>
       )}
       <Pagination page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
+
+      {assignOpen && (
+        <Modal title="Give publisher access" onClose={() => setAssignOpen(false)}>
+          <p className="qx-hint">
+            Grant a publisher access to a campaign directly, without waiting for them to request it. You can set their
+            own payout afterwards from the Approved tab using "Edit payout".
+          </p>
+          <ErrorBanner message={assignError} />
+          <div className="qx-field">
+            <label htmlFor="assign-campaign">Campaign</label>
+            <select id="assign-campaign" className="qx-select" value={assignCampaign} onChange={(e) => setAssignCampaign(e.target.value)}>
+              <option value="">Select a campaign…</option>
+              {assignCampaigns.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </div>
+          <div className="qx-field">
+            <label htmlFor="assign-publisher">Publisher</label>
+            <select id="assign-publisher" className="qx-select" value={assignPublisher} onChange={(e) => setAssignPublisher(e.target.value)}>
+              <option value="">Select a publisher…</option>
+              {assignPublishers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </select>
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+            <button className="qx-btn qx-btn-sm" onClick={() => setAssignOpen(false)} disabled={assignBusy}>Cancel</button>
+            <button className="qx-btn qx-btn-primary qx-btn-sm" onClick={submitAssign}
+              disabled={assignBusy || !assignCampaign || !assignPublisher} data-testid="assign-confirm">
+              {assignBusy ? "Granting…" : "Grant access"}
+            </button>
+          </div>
+        </Modal>
+      )}
 
       {payoutFor && (
         <Modal

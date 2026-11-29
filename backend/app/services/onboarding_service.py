@@ -70,24 +70,24 @@ async def signup_manager(invite_token: str, email: str, password: str, display_n
 
     invite = await invite_repository.preview_invite(invite_token)
     if invite is None or invite["role"] != Role.MANAGER.value:
-        raise UnauthorizedError("Invalid or expired invite")
+        raise UnauthorizedError("This invitation link is invalid or has expired. Please ask for a new invitation.")
     if invite.get("target_email") and normalize_email(invite["target_email"]) != email:
-        raise UnauthorizedError("This invite was issued for a different email address")
+        raise UnauthorizedError("This invitation was issued for a different email address. Please sign up with the invited email.")
 
     if await _find_user_by_email(email) is not None:
-        raise ConflictError("An account with this email already exists")
+        raise ConflictError("An account with this email address already exists. Please sign in instead.")
 
     claimed = await invite_repository.claim_invite(invite_token)
     if claimed is None:
         # Lost a race to another signup using the same token, or it expired
         # in between the preview and this claim.
-        raise UnauthorizedError("Invalid or expired invite")
+        raise UnauthorizedError("This invitation link is invalid or has expired. Please ask for a new invitation.")
 
     try:
         user = await _insert_pending_user(email, password, Role.MANAGER)
     except DuplicateKeyError:
         await invite_repository.release_invite(claimed["_id"])
-        raise ConflictError("An account with this email already exists")
+        raise ConflictError("An account with this email address already exists. Please sign in instead.")
 
     user_id = str(user["_id"])
     await manager_repository.create_manager_profile(user_id=user_id, display_name=display_name, mobile=mobile)
@@ -117,34 +117,34 @@ async def signup_publisher(invite_token: str | None, email: str, password: str, 
     if invite_token:
         invite = await invite_repository.preview_invite(invite_token)
         if invite is None or invite["role"] != Role.PUBLISHER.value:
-            raise UnauthorizedError("Invalid or expired invite")
+            raise UnauthorizedError("This invitation link is invalid or has expired. Please ask for a new invitation.")
         if invite.get("target_email") and normalize_email(invite["target_email"]) != email:
-            raise UnauthorizedError("This invite was issued for a different email address")
+            raise UnauthorizedError("This invitation was issued for a different email address. Please sign up with the invited email.")
         # A Manager that was suspended/deactivated after issuing the invite
         # cannot onboard publishers (relationship re-validated NOW).
         invite_manager_id = invite.get("manager_id")
         if invite_manager_id and await manager_repository.get_active_manager(invite_manager_id) is None:
-            raise ConflictError("This invitation is no longer valid")
+            raise ConflictError("This invitation has already been used or is no longer valid.")
     else:
         if not (mobile and mobile.strip()):
-            raise ValidationAppError("Mobile number is required")
+            raise ValidationAppError("Please enter your mobile number.")
         if not (company and company.strip()):
-            raise ValidationAppError("Company is required")
+            raise ValidationAppError("Please enter your company name.")
 
     if await _find_user_by_email(email) is not None:
-        raise ConflictError("An account with this email already exists")
+        raise ConflictError("An account with this email address already exists. Please sign in instead.")
 
     if invite_token:
         claimed = await invite_repository.claim_invite(invite_token)
         if claimed is None:
-            raise UnauthorizedError("Invalid or expired invite")
+            raise UnauthorizedError("This invitation link is invalid or has expired. Please ask for a new invitation.")
 
     try:
         user = await _insert_pending_user(email, password, Role.PUBLISHER)
     except DuplicateKeyError:
         if claimed is not None:
             await invite_repository.release_invite(claimed["_id"])
-        raise ConflictError("An account with this email already exists")
+        raise ConflictError("An account with this email address already exists. Please sign in instead.")
 
     user_id = str(user["_id"])
     if claimed is not None:
@@ -282,7 +282,7 @@ async def approve_publisher(
     """
     publisher_profile = await publisher_repository.get_publisher_by_user_id(target_user_id)
     if publisher_profile is None:
-        raise NotFoundError("Publisher not found")
+        raise NotFoundError("We could not find this publisher. It may have been removed.")
     await _require_manager_scope(actor_role, actor_user_id, publisher_profile)
 
     current_manager_id = publisher_profile.get("manager_id")
@@ -338,7 +338,7 @@ async def approve_publisher(
 async def reject_publisher(target_user_id: str, actor_role: Role, actor_user_id: str, reason: str | None) -> dict:
     publisher_profile = await publisher_repository.get_publisher_by_user_id(target_user_id)
     if publisher_profile is None:
-        raise NotFoundError("Publisher not found")
+        raise NotFoundError("We could not find this publisher. It may have been removed.")
     await _require_manager_scope(actor_role, actor_user_id, publisher_profile)
 
     updated = await _atomic_transition(target_user_id, AccountStatus.PENDING, AccountStatus.REJECTED)
@@ -359,7 +359,7 @@ async def assign_manager(target_user_id: str, manager_id: str, actor_user_id: st
     applies to activity from now on."""
     publisher = await publisher_repository.get_publisher_by_user_id(target_user_id)
     if publisher is None:
-        raise NotFoundError("Publisher not found")
+        raise NotFoundError("We could not find this publisher. It may have been removed.")
     user = await get_database()[USERS_COLLECTION].find_one({"_id": _oid(target_user_id)})
     if user is None or user.get("account_status") == AccountStatus.REJECTED.value:
         raise ConflictError("A rejected publisher cannot be assigned a Manager")

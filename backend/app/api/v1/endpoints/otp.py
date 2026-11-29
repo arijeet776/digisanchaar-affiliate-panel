@@ -39,11 +39,11 @@ async def verify_otp(body: OTPVerifyRequest):
     email = normalize_email(body.email)
     user = await user_repository.get_user_by_email(email)
     if user is None:
-        return {"verified": False, "message": "Invalid or expired code"}
+        return {"verified": False, "message": "That code is incorrect or has expired. Please request a new one."}
 
     result = await otp_service.verify_otp(user.id, body.purpose, body.code)
     if not result.success:
-        return {"verified": False, "message": "Invalid or expired code"}
+        return {"verified": False, "message": "That code is incorrect or has expired. Please request a new one."}
 
     if body.purpose == OTPPurpose.EMAIL_VERIFICATION:
         db = get_database()

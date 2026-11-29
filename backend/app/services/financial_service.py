@@ -25,6 +25,7 @@ from app.core.enums import Role
 from app.core.exceptions import ForbiddenError, NotFoundError, ValidationAppError
 from app.db import ledger_repository, manager_repository, publisher_repository, withdrawal_repository
 from app.db.audit_repository import record as audit_record
+from app.services import email_service
 from app.db.postgres import get_pool
 
 MIN_WITHDRAWAL = withdrawal_repository.MIN_WITHDRAWAL
@@ -59,7 +60,7 @@ async def _require_scope(actor_role: Role, actor_user_id: str, target_publisher_
         if own_profile["publisher_id"] != target_publisher_id:
             raise ForbiddenError("You may only access your own financial information")
         return
-    raise ForbiddenError("Not authorized")
+    raise ForbiddenError("You do not have permission to perform this action.")
 
 
 def to_money(value) -> Decimal:
@@ -249,7 +250,7 @@ async def cancel_withdrawal(actor_role: Role, actor_user_id: str, withdrawal_id:
     profile = await _publisher_profile_for(actor_user_id)
     row = await withdrawal_repository.cancel(withdrawal_id, profile["publisher_id"])
     if row is None:
-        raise ValidationAppError("Withdrawal cannot be cancelled (not found, not yours, or no longer pending)")
+        raise ValidationAppError("This withdrawal request can no longer be cancelled. It may already have been processed.")
     await audit_record(
         audit_actions.WITHDRAWAL_CANCELLED, actor_user_id=actor_user_id, target_user_id=None,
         after={"withdrawal_id": withdrawal_id},
@@ -265,7 +266,34 @@ async def _require_admin_or_scoped_manager(actor_role: Role, actor_user_id: str,
         if withdrawal_row["manager_id"] != own_mgr["manager_id"]:
             raise ForbiddenError("You do not have authority over this Publisher's withdrawal")
         return
-    raise ForbiddenError("Not authorized")
+    raise ForbiddenError("You do not have permission to perform this action.")
+
+
+async def _notify_publisher_withdrawal(withdrawal: dict, kind: str, reason: str | None = None, reference: str | None = None) -> None:
+    """Email the publisher about their withdrawal. Never raises — an email
+    failure must not break the approve/reject/paid action it follows."""
+    try:
+        from app.db import user_repository
+        pub = await publisher_repository.get_publisher_by_publisher_id(withdrawal["publisher_id"])
+        if not pub or not pub.get("user_id"):
+            return
+        # The email lives on the user record, not on the publisher profile.
+        u = await user_repository.get_user_by_id(pub["user_id"])
+        email = getattr(u, "email", None) or (u.get("email") if isinstance(u, dict) else None)
+        if not email:
+            return
+        amount = f"{Decimal(str(withdrawal['amount'])):.2f}"
+        name = pub.get("display_name") or "there"
+        wid = withdrawal["withdrawal_id"]
+        if kind == "approved":
+            await email_service.send_withdrawal_approved(email, name, amount, wid)
+        elif kind == "paid":
+            await email_service.send_withdrawal_paid(email, name, amount, wid, reference)
+        elif kind == "rejected":
+            await email_service.send_withdrawal_rejected(email, name, amount, wid, reason or "Not specified")
+    except Exception:  # noqa: BLE001 — notification is best-effort
+        import logging
+        logging.getLogger("app.financial").exception("withdrawal email failed (%s)", kind)
 
 
 async def approve_withdrawal(actor_role: Role, actor_user_id: str, withdrawal_id: str) -> dict:
@@ -276,12 +304,13 @@ async def approve_withdrawal(actor_role: Role, actor_user_id: str, withdrawal_id
 
     row = await withdrawal_repository.approve(withdrawal_id, actor_user_id)
     if row is None:
-        raise ValidationAppError(f"Withdrawal cannot be approved from its current state ({existing['status']})")
+        raise ValidationAppError(f"This withdrawal cannot be approved because it is already {existing['status']}.")
     await audit_record(
         audit_actions.WITHDRAWAL_APPROVED, actor_user_id=actor_user_id, target_user_id=None,
         before={"status": existing["status"]}, after={"status": "approved"},
         metadata={"withdrawal_id": withdrawal_id},
     )
+    await _notify_publisher_withdrawal(row, "approved")
     return row
 
 
@@ -295,12 +324,13 @@ async def reject_withdrawal(actor_role: Role, actor_user_id: str, withdrawal_id:
 
     row = await withdrawal_repository.reject(withdrawal_id, actor_user_id, reason.strip())
     if row is None:
-        raise ValidationAppError(f"Withdrawal cannot be rejected from its current state ({existing['status']})")
+        raise ValidationAppError(f"This withdrawal cannot be rejected because it is already {existing['status']}.")
     await audit_record(
         audit_actions.WITHDRAWAL_REJECTED, actor_user_id=actor_user_id, target_user_id=None,
         before={"status": existing["status"]}, after={"status": "rejected"}, reason=reason,
         metadata={"withdrawal_id": withdrawal_id},
     )
+    await _notify_publisher_withdrawal(row, "rejected", reason=reason.strip())
     return row
 
 
@@ -315,12 +345,13 @@ async def mark_withdrawal_paid(actor_role: Role, actor_user_id: str, withdrawal_
 
     row = await withdrawal_repository.mark_paid(withdrawal_id, actor_user_id, reference)
     if row is None:
-        raise ValidationAppError(f"Withdrawal cannot be marked paid from its current state ({existing['status']})")
+        raise ValidationAppError(f"This withdrawal cannot be marked as paid because it is currently {existing['status']}.")
     await audit_record(
         audit_actions.WITHDRAWAL_PAID, actor_user_id=actor_user_id, target_user_id=None,
         before={"status": existing["status"]}, after={"status": "paid", "reference": reference},
         metadata={"withdrawal_id": withdrawal_id},
     )
+    await _notify_publisher_withdrawal(row, "paid", reference=reference)
     return row
 
 
@@ -328,7 +359,7 @@ async def mark_withdrawal_paid(actor_role: Role, actor_user_id: str, withdrawal_
 
 async def network_overview(actor_role: Role) -> dict:
     if actor_role != Role.SUPER_ADMIN:
-        raise ForbiddenError("Not authorized")
+        raise ForbiddenError("You do not have permission to perform this action.")
     overview = await ledger_repository.network_overview()
     counts = {}
     for st in ("requested", "approved", "paid", "rejected"):
@@ -344,7 +375,7 @@ async def network_overview(actor_role: Role) -> dict:
 
 async def manager_overview(actor_role: Role, actor_user_id: str) -> dict:
     if actor_role != Role.MANAGER:
-        raise ForbiddenError("Not authorized")
+        raise ForbiddenError("You do not have permission to perform this action.")
     own_mgr = await _manager_profile_for(actor_user_id)
     pool = get_pool()
     async with pool.acquire() as conn:
@@ -371,7 +402,7 @@ async def create_adjustment(
 
     target = await publisher_repository.get_publisher_by_publisher_id(publisher_id)
     if target is None:
-        raise NotFoundError("Publisher not found")
+        raise NotFoundError("We could not find this publisher. It may have been removed.")
 
     money = to_money(amount)
     import uuid

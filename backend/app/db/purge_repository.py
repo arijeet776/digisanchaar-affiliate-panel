@@ -63,7 +63,7 @@ async def create_operation(
             continue
         except PyMongoError as exc:
             raise ServiceUnavailableError("Purge store unavailable") from exc
-    raise ConflictError("Could not allocate a purge operation id, please retry")
+    raise ConflictError("We could not complete this request right now. Please try again.")
 
 
 async def get_operation(purge_id: str) -> dict | None:

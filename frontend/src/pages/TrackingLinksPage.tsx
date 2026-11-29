@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
+import { fetchAllPages } from "../api/fetchAll";
+import { useAuth } from "../auth/AuthContext";
 import { AppShell } from "../components/AppShell";
 import { ErrorBanner, Modal, StatusBadge } from "../components/Common";
 import { SuccessPopup } from "../components/SuccessPopup";
@@ -137,6 +139,7 @@ export function TrackingLinksPage() {
 function GenerateLinkModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [campaigns, setCampaigns] = useState<CampaignOption[]>([]);
   const [publishers, setPublishers] = useState<PublisherOption[]>([]);
+  const { user } = useAuth();
   const [campaignId, setCampaignId] = useState("");
   const [publisherId, setPublisherId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -146,14 +149,12 @@ function GenerateLinkModal({ onClose, onCreated }: { onClose: () => void; onCrea
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    api
-      .get<CampaignOption[]>("/admin/campaigns", { status: "active", page_size: 100 })
-      .then((r) => setCampaigns(r.data))
-      .catch(() => setCampaigns([]));
-    api
-      .get<PublisherOption[]>("/publishers", { status: "active", page_size: 200 })
-      .then((r) => setPublishers(r.data))
-      .catch(() => setPublishers([]));
+    fetchAllPages<CampaignOption>(user?.role === "manager" ? "/manager/campaigns" : "/admin/campaigns", (c) => c.campaign_id, { status: "active" }, 100)
+      .then(setCampaigns)
+      .catch(() => setError("Could not load the campaign list. Please refresh."));
+    fetchAllPages<PublisherOption>("/publishers", (p) => p.publisher_id, { status: "active" }, 200)
+      .then(setPublishers)
+      .catch(() => setError("Could not load the publisher list. Please refresh."));
   }, []);
 
   async function submit(e: FormEvent) {

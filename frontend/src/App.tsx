@@ -16,7 +16,7 @@ import { CampaignDetailPage } from "./pages/CampaignDetailPage";
 import { CampaignEditPage } from "./pages/CampaignEditPage";
 import { TrackingLinksPage } from "./pages/TrackingLinksPage";
 import { ReportsPage } from "./pages/ReportsPage";
-import { DetailedReportsPage } from "./pages/DetailedReportsPage";
+import { DetailedReportsPage, ManagerDetailedReportsPage } from "./pages/DetailedReportsPage";
 import { FinancialsPage } from "./pages/FinancialsPage";
 import { SecurityOpsPage } from "./pages/SecurityOpsPage";
 import { AccessRequestsPage } from "./pages/AccessRequestsPage";
@@ -114,6 +114,8 @@ export default function App() {
           <Route path="/manager/publishers" element={<Protected roles={MANAGER}><ManagerPublishersPage /></Protected>} />
           <Route path="/manager/campaigns" element={<Protected roles={MANAGER}><ManagerCampaignsPage /></Protected>} />
           <Route path="/manager/campaigns/:campaignId" element={<Protected roles={MANAGER}><ManagerCampaignDetailPage /></Protected>} />
+          <Route path="/manager/tracking-links" element={<Protected roles={MANAGER}><TrackingLinksPage /></Protected>} />
+          <Route path="/manager/detailed-reports" element={<Protected roles={MANAGER}><ManagerDetailedReportsPage /></Protected>} />
           <Route path="/manager/reports" element={<Protected roles={MANAGER}><ManagerReportsPage /></Protected>} />
           <Route path="/manager/financials" element={<Protected roles={MANAGER}><ManagerFinancialsPage /></Protected>} />
 
