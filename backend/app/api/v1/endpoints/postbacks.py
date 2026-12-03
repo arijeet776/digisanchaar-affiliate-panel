@@ -105,6 +105,7 @@ async def inbound_logs(
             digisnr_click_id=i.get("digisnr_click_id"), external_click_id=i.get("external_click_id"),
             external_conversion_id=i.get("external_conversion_id"),
             conversion_id=i.get("conversion_id"), error=i.get("error"),
+            raw_platform_parameters=i.get("raw_platform_parameters"),
         )
         for i in items
     ]

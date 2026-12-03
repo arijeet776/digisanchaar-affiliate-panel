@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { fetchAllPages } from "../api/fetchAll";
 import { AppShell } from "../components/AppShell";
-import { ErrorBanner, StatusBadge } from "../components/Common";
+import { ErrorBanner, StatusBadge, Modal } from "../components/Common";
 
 interface PlatformMeta {
   label: string;
@@ -37,6 +37,7 @@ interface InboundLog {
   external_conversion_id: string | null;
   conversion_id: string | null;
   error: string | null;
+  raw_platform_parameters: Record<string, string> | null;
 }
 
 interface CampaignOption {
@@ -57,6 +58,7 @@ export function IntegrationsPage() {
   const [copied, setCopied] = useState(false);
   const [ingestionEnabled, setIngestionEnabled] = useState<boolean | null>(null);
   const [ingestionBusy, setIngestionBusy] = useState(false);
+  const [viewLog, setViewLog] = useState<InboundLog | null>(null);
 
   function loadIngestionStatus() {
     api.get<{ enabled: boolean }>("/admin/postback/ingestion-status")
@@ -257,11 +259,11 @@ export function IntegrationsPage() {
       <div className="qx-table-wrap" data-testid="postback-logs-table">
         <table className="qx-table">
           <thead>
-            <tr><th>Received</th><th>Platform</th><th>Event</th><th>Status</th><th>Result</th><th>Conversion</th><th>Click</th></tr>
+            <tr><th>Received</th><th>Platform</th><th>Event</th><th>Status</th><th>Result</th><th>Conversion</th><th>Click ID</th><th></th></tr>
           </thead>
           <tbody>
             {logs.length === 0 && (
-              <tr><td colSpan={7} style={{ color: "var(--text-muted)" }}>No postbacks received yet.</td></tr>
+              <tr><td colSpan={8} style={{ color: "var(--text-muted)" }}>No postbacks received yet.</td></tr>
             )}
             {logs.map((l) => (
               <tr key={l.postback_id}>
@@ -270,13 +272,81 @@ export function IntegrationsPage() {
                 <td>{l.event ?? "—"}</td>
                 <td>{l.status ?? "—"}</td>
                 <td><StatusBadge status={l.processing_status === "processed" ? "active" : l.processing_status === "duplicate" ? "paused" : "rejected"} /></td>
-                <td>{l.conversion_id ?? "—"}</td>
-                <td>{l.digisnr_click_id ?? "—"}</td>
+                <td style={{ fontFamily: "monospace", fontSize: 12 }}>{l.conversion_id ?? "—"}</td>
+                <td style={{ fontFamily: "monospace", fontSize: 12 }}>{l.digisnr_click_id ?? "—"}</td>
+                <td>
+                  <button className="qx-btn qx-btn-sm" onClick={() => setViewLog(l)}>View</button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      {viewLog && (
+        <Modal title="Postback Details" onClose={() => setViewLog(null)}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+            {/* Meta row */}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 16px", fontSize: 13 }}>
+              {[
+                ["Postback ID", viewLog.postback_id],
+                ["Platform", viewLog.platform],
+                ["Campaign", viewLog.campaign_id],
+                ["Received at", new Date(viewLog.received_at).toLocaleString()],
+                ["Result", viewLog.processing_status],
+                ["Event", viewLog.event ?? "—"],
+                ["Status", viewLog.status ?? "—"],
+                ["Conversion ID", viewLog.conversion_id ?? "—"],
+                ["Our Click ID", viewLog.digisnr_click_id ?? "—"],
+                ["External Click ID", viewLog.external_click_id ?? "—"],
+                ["External Conv. ID", viewLog.external_conversion_id ?? "—"],
+                ...(viewLog.error ? [["Error", viewLog.error]] : []),
+              ].map(([label, val]) => (
+                <div key={label}>
+                  <div style={{ color: "var(--text-muted)", fontSize: 11, marginBottom: 2 }}>{label}</div>
+                  <div style={{ wordBreak: "break-all", fontFamily: label.includes("ID") ? "monospace" : undefined, fontSize: 12 }}>{val}</div>
+                </div>
+              ))}
+            </div>
+
+            {/* Raw params / fired URL */}
+            {viewLog.raw_platform_parameters && Object.keys(viewLog.raw_platform_parameters).length > 0 ? (
+              <div>
+                <div className="qx-kpi-label" style={{ marginBottom: 8 }}>Parameters received in this postback</div>
+                <div className="qx-table-wrap">
+                  <table className="qx-table" style={{ fontSize: 12 }}>
+                    <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+                    <tbody>
+                      {Object.entries(viewLog.raw_platform_parameters).map(([k, v]) => (
+                        <tr key={k}>
+                          <td style={{ fontFamily: "monospace", whiteSpace: "nowrap" }}>{k}</td>
+                          <td style={{ fontFamily: "monospace", wordBreak: "break-all" }}>{String(v)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div style={{ marginTop: 10 }}>
+                  <div className="qx-kpi-label" style={{ marginBottom: 6 }}>Reconstructed URL (as it arrived)</div>
+                  <code className="qx-code" style={{ fontSize: 11, wordBreak: "break-all", display: "block", padding: "8px 10px" }}>
+                    {"?" + Object.entries(viewLog.raw_platform_parameters).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join("&")}
+                  </code>
+                  <button
+                    className="qx-btn qx-btn-sm"
+                    style={{ marginTop: 6 }}
+                    onClick={() => {
+                      const qs = Object.entries(viewLog.raw_platform_parameters!).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join("&");
+                      navigator.clipboard.writeText("?" + qs);
+                    }}
+                  >Copy query string</button>
+                </div>
+              </div>
+            ) : (
+              <div style={{ color: "var(--text-muted)", fontSize: 13 }}>No raw parameters recorded for this postback.</div>
+            )}
+          </div>
+        </Modal>
+      )}
     </AppShell>
   );
 }
