@@ -11,11 +11,12 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 
 from app.config import Environment, get_settings
+from app.core import audit_actions
 from app.core.enums import AccountStatus, Role
 from app.core.exceptions import ForbiddenError
 from app.core.rate_limit_dependency import rate_limit
 from app.core.rbac import CurrentUser, require_role
-from app.db import session_repository
+from app.db import session_repository, user_repository
 from app.core.security import create_access_token, create_refresh_token, hash_password
 from app.db.mongodb import get_database
 from app.schemas.auth import (
@@ -84,6 +85,34 @@ async def read_current_user(user: CurrentUser = Depends(_any_role)):
     """Any authenticated, active role can hit this — DB-fresh role/status, never the token claim."""
     return {"user_id": user.user_id, "role": user.role.value, "account_status": user.account_status.value}
 
+
+@router.post("/impersonate/{user_id}", response_model=TokenResponse)
+async def impersonate_publisher(
+    user_id: str,
+    user: CurrentUser = Depends(require_role(Role.SUPER_ADMIN)),
+):
+    """Super Admin only: open a session as a publisher (support/debugging). Audited."""
+    from app.core.exceptions import NotFoundError
+    from app.db.audit_repository import record as audit_record
+
+    target = await user_repository.get_user_by_id(user_id)
+    if target is None:
+        raise NotFoundError("User not found")
+    role = target.role.value if hasattr(target.role, "value") else str(target.role)
+    if role != "publisher":
+        raise ForbiddenError("Can only impersonate publishers")
+
+    refresh, jti = create_refresh_token(target.id, role)
+    await session_repository.create_session(target.id, jti)
+    access = create_access_token(target.id, role, sid=jti)
+
+    await audit_record(
+        audit_actions.LOGIN_SUCCESS,
+        actor_user_id=user.user_id,
+        target_user_id=target.id,
+        metadata={"impersonated_by": user.user_id, "action": "ADMIN_IMPERSONATE"},
+    )
+    return TokenResponse(access_token=access, refresh_token=refresh)
 
 # --- Development-only helpers (Part 1 carryover, kept for RBAC-mechanism testing) ---
 

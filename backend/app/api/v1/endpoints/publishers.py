@@ -18,7 +18,10 @@ This is fine at current/expected scale for a Part 3 admin foundation; if
 publisher volume grows enough for this to matter, the fix is a proper
 aggregation pipeline ($lookup) — flagged now rather than silently deferred.
 """
+from datetime import datetime, timezone
+
 from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel
 
 from app.core.enums import AccountStatus, Role
 from app.core.exceptions import ForbiddenError
@@ -27,6 +30,10 @@ from app.db import manager_repository, publisher_repository
 from app.db.mongodb import get_database
 from app.schemas.onboarding import ApprovePublisherRequest, AssignManagerRequest, RejectRequest
 from app.services import onboarding_service
+
+
+class SetStatusRequest(BaseModel):
+    status: str
 
 router = APIRouter()
 
@@ -57,9 +64,8 @@ async def list_publishers(
             raise ForbiddenError("Manager profile not found for current user")
         profiles = await publisher_repository.list_publishers_by_manager(manager_profile["manager_id"])
 
-    if q:
-        needle = q.lower()
-        profiles = [p for p in profiles if needle in p["display_name"].lower() or needle in p["publisher_id"]]
+    # Email lives in `users`, so q is matched after the join below (name, publisher_id or email).
+    needle = q.lower() if q else None
 
     db = get_database()
     from bson import ObjectId
@@ -178,3 +184,27 @@ async def assign_publisher_manager(
     """Super Admin only: assign or reassign a Manager at any time (ACTIVE managers only)."""
     profile = await onboarding_service.assign_manager(user_id, body.manager_id, user.user_id)
     return {"user_id": user_id, "manager_id": profile.get("manager_id")}
+
+
+@router.post("/{user_id}/set-status")
+async def set_publisher_status(
+    user_id: str,
+    body: SetStatusRequest,
+    user: CurrentUser = Depends(require_role(Role.SUPER_ADMIN)),
+):
+    """Super Admin only: activate or deactivate a publisher account."""
+    from app.core.exceptions import NotFoundError
+    from bson import ObjectId
+
+    allowed = {"active", "deactivated"}
+    if body.status not in allowed:
+        raise ValueError(f"Invalid status '{body.status}'. Must be one of: {allowed}")
+
+    db = get_database()
+    result = await db["users"].update_one(
+        {"_id": ObjectId(user_id)},
+        {"$set": {"account_status": body.status, "updated_at": datetime.now(timezone.utc)}},
+    )
+    if result.matched_count == 0:
+        raise NotFoundError("User not found")
+    return {"user_id": user_id, "account_status": body.status}

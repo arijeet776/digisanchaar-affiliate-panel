@@ -44,6 +44,7 @@ import { PublisherHomePage } from "./pages/PublisherHomePage";
 import { PublisherCampaignsPage } from "./pages/publisher/PublisherCampaignsPage";
 import { PublisherPostbackPage } from "./pages/publisher/PublisherPostbackPage";
 import { PublisherWalletPage } from "./pages/publisher/PublisherWalletPage";
+import { ImpersonatePage } from "./pages/ImpersonatePage";
 
 const SUPER_ADMIN = ["super_admin"];
 const MANAGER = ["manager"];
@@ -77,6 +78,7 @@ export default function App() {
           {/* legacy invite links (pre-16.2.1) */}
           <Route path="/onboarding/publisher" element={<RegisterPage />} />
           <Route path="/onboarding/manager" element={<RegisterPage />} />
+          <Route path="/impersonate" element={<ImpersonatePage />} />
 
           {/* Super Admin panel */}
           <Route path="/dashboard" element={<Protected roles={SUPER_ADMIN}><DashboardPage /></Protected>} />

@@ -4,7 +4,8 @@ import { api, ApiError } from "../../api/client";
 import { formatDateTime, formatLocation, formatPayout } from "../../api/format";
 import { AppShell } from "../../components/AppShell";
 import { EmptyState, ErrorBanner, Pagination, StatusBadge } from "../../components/Common";
-import { IconSearch } from "../../components/Icons";
+import { IconSearch, IconLink, IconReports, IconFinancial } from "../../components/Icons";
+import { LineChart } from "../../components/LineChart";
 import { ReportsView } from "../../components/ReportsView";
 import { ExportCenter } from "./ExportCenter";
 
@@ -151,20 +152,27 @@ export function PublisherReportsPage() {
   const [convCols, setConvCols] = useState<string[]>(["date", "click", "campaign", "location", "ip", "event", "status", "payout"]);
   const [clickCols, setClickCols] = useState<string[]>(["date", "click", "campaign", "location", "ip", "p1"]);
   const [kpi, setKpi] = useState<{ clicks: number; conversions: number; earnings: number; pending: number } | null>(null);
+  const [monthStats, setMonthStats] = useState<{ month_label: string; clicks: number; conversions: number; earnings: number; pending: number; daily: { day: string; label: string; conversions: number; earnings: number }[] } | null>(null);
 
   // Switching report (sidebar) resets paging/filters-in-flight/errors and stale rows.
   useEffect(() => { setPage(1); setError(null); setConversions(null); setClicks(null); setOutbound(null); }, [tab]);
   useEffect(() => { setPage(1); setError(null); }, [range, campaign, search]);
   useEffect(() => {
     api.get<Campaign[]>("/publisher/campaigns").then((r) => setCampaigns(r.data)).catch(() => undefined);
-    api.get<{ clicks: number; stats: { lifetime: { conversions: number; earnings: number; pending: number } } }>("/publisher/dashboard")
-      .then((r) => setKpi({ clicks: r.data.clicks, ...r.data.stats.lifetime })).catch(() => undefined);
+    api.get<{ clicks: number; stats: { month_label: string; month: { clicks: number; conversions: number; earnings: number; pending: number }; lifetime: { conversions: number; earnings: number; pending: number }; daily: { day: string; label: string; conversions: number; earnings: number }[] } }>("/publisher/dashboard")
+      .then((r) => {
+        setKpi({ clicks: r.data.clicks, ...r.data.stats.lifetime });
+        setMonthStats({ month_label: r.data.stats.month_label, ...r.data.stats.month, daily: r.data.stats.daily });
+      }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
     const dates = rangeToDates(range);
     const fail = (e: unknown) => setError(e instanceof ApiError ? e.message : "Failed to load");
     if (tab === "conversion") {
+      api.get<Conv[]>("/publisher/conversions", { page, page_size: PAGE_SIZE, campaign_id: campaign || undefined, search: search || undefined, ...dates })
+        .then((r) => setConversions(r.data)).catch(fail);
+    } else if (tab === "performance") {
       api.get<Conv[]>("/publisher/conversions", { page, page_size: PAGE_SIZE, campaign_id: campaign || undefined, search: search || undefined, ...dates })
         .then((r) => setConversions(r.data)).catch(fail);
       api.get<EventSummaryRow[]>("/publisher/conversions/event-summary", { campaign_id: campaign || undefined, ...dates })
@@ -207,17 +215,7 @@ export function PublisherReportsPage() {
 
       {tab === "conversion" && (
         <>
-          {events && events.length > 0 && (
-            <div className="qx-event-summary" data-testid="event-summary" aria-label="Conversions by event">
-              {events.map((e) => (
-                <div className="qx-event-card" key={e.event ?? "none"} data-testid={`event-card-${e.event ?? "unspecified"}`}>
-                  <div className="name">{e.event ?? "Unspecified event"}</div>
-                  <div className="meta">{e.conversions} conversion{e.conversions === 1 ? "" : "s"}</div>
-                  <div className="amt">{formatPayout(e.payout, e.currency)}</div>
-                </div>
-              ))}
-            </div>
-          )}
+          {/* Event summary cards removed — moved to Performance Report tab */}
           <Filters range={range} setRange={setRange} campaign={campaign} setCampaign={setCampaign} campaigns={campaigns}
             search={search} setSearch={setSearch} placeholder="Search conversions by click ID…" />
           <ColumnChooser visible={convCols} setVisible={setConvCols} all={[
@@ -285,9 +283,118 @@ export function PublisherReportsPage() {
       )}
 
       {tab === "performance" && (
-        <ReportsView key="performance" endpoint="/admin/reports/publisher/summary" exportUrl="/admin/reports/publisher/export.csv" showFinancials={false} showManagerFilter={false}
-          groupOptions={[{ value: "event", label: "By Event" }, { value: "campaign", label: "By Campaign" }]}
-          campaignsUrl="/publisher/campaigns" />
+        <>
+          {/* Monthly Performance Overview */}
+          {monthStats && (
+            <>
+              <div className="qx-section-title" style={{ marginBottom: 10 }}>Monthly Performance — {monthStats.month_label}</div>
+              <div className="qx-stat-grid qx-stat-grid-hiq" style={{ marginBottom: 14 }}>
+                <div className="qx-stat-card">
+                  <div className="qx-stat-watermark"><IconLink width={22} height={22} /></div>
+                  <div className="qx-stat-icon"><IconLink width={22} height={22} /></div>
+                  <div className="qx-stat-label">{monthStats.month_label} Clicks</div>
+                  <div className="qx-stat-value">{monthStats.clicks.toLocaleString("en-US")}</div>
+                </div>
+                <div className="qx-stat-card">
+                  <div className="qx-stat-watermark"><IconReports width={22} height={22} /></div>
+                  <div className="qx-stat-icon"><IconReports width={22} height={22} /></div>
+                  <div className="qx-stat-label">{monthStats.month_label} Conversions</div>
+                  <div className="qx-stat-value">{monthStats.conversions.toLocaleString("en-US")}</div>
+                </div>
+                <div className="qx-stat-card">
+                  <div className="qx-stat-watermark"><IconFinancial width={22} height={22} /></div>
+                  <div className="qx-stat-icon"><IconFinancial width={22} height={22} /></div>
+                  <div className="qx-stat-label">{monthStats.month_label} Earnings</div>
+                  <div className="qx-stat-value">₹{monthStats.earnings.toLocaleString("en-IN")}</div>
+                </div>
+                <div className="qx-stat-card">
+                  <div className="qx-stat-watermark"><IconFinancial width={22} height={22} /></div>
+                  <div className="qx-stat-icon"><IconFinancial width={22} height={22} /></div>
+                  <div className="qx-stat-label">Pending Approval</div>
+                  <div className="qx-stat-value">₹{monthStats.pending.toLocaleString("en-IN")}</div>
+                </div>
+              </div>
+              {monthStats.daily.length > 0 && (
+                <div className="qx-card" style={{ marginBottom: 18 }}>
+                  <div className="qx-section-title" style={{ marginBottom: 10 }}>Daily Conversions — {monthStats.month_label}</div>
+                  <LineChart
+                    points={monthStats.daily.map((d) => ({ label: d.label, value: d.conversions }))}
+                    color="var(--accent, #6366f1)"
+                  />
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Event Report — separate section */}
+          <div className="qx-section-title" style={{ marginBottom: 10 }}>Event Report</div>
+
+          {/* Event-wise breakdown table */}
+          <div className="qx-card" style={{ marginBottom: 18 }}>
+            <div className="qx-section-title" style={{ marginBottom: 12 }}>Conversions by Event</div>
+            {events === null ? (
+              <div className="qx-empty-state">Loading…</div>
+            ) : events.length === 0 ? (
+              <EmptyState message="No event data yet." />
+            ) : (
+              <div className="qx-table-wrap">
+                <table className="qx-table">
+                  <thead>
+                    <tr>
+                      <th>Event / Goal</th>
+                      <th style={{ textAlign: "right" }}>Conversions</th>
+                      <th style={{ textAlign: "right" }}>Payout</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {events.map((e) => (
+                      <tr key={e.event ?? "none"}>
+                        <td><span className="qx-tag ok">{e.event ?? "Unspecified event"}</span></td>
+                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{e.conversions}</td>
+                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{formatPayout(e.payout, e.currency)}</td>
+                      </tr>
+                    ))}
+                    {/* Totals row */}
+                    <tr style={{ fontWeight: 700, borderTop: "2px solid var(--border)" }}>
+                      <td>Total</td>
+                      <td style={{ textAlign: "right" }}>{events.reduce((s, e) => s + e.conversions, 0)}</td>
+                      <td style={{ textAlign: "right" }}>{formatPayout(events.reduce((s, e) => s + e.payout, 0), events[0]?.currency ?? null)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Date / campaign filters for deeper breakdown */}
+          <Filters range={range} setRange={setRange} campaign={campaign} setCampaign={setCampaign} campaigns={campaigns}
+            search={search} setSearch={setSearch} placeholder="Search conversions by click ID…" />
+
+          {/* Full conversion table reused — same as Conversion Report */}
+          <RowTable<Conv>
+            rows={conversions ?? []} loading={conversions === null} empty="No conversions yet."
+            keyField="digisnr_click_id"
+            cols={[
+              { key: "date", label: "Date", render: (r) => formatDateTime(r.date) },
+              { key: "click", label: "Click ID", render: (r) => <span className="qx-code-pill">{r.digisnr_click_id}</span> },
+              { key: "campaign", label: "Campaign", render: (r) => campName(r.campaign_id, r.campaign_name) },
+              { key: "event", label: "Event / Goal", render: (r) => (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {r.events.map((e) => (
+                    <span key={e.conversion_id} className="qx-tag ok">{e.event ?? "Unspecified"} · {formatPayout(e.payout, e.currency)}</span>
+                  ))}
+                </div>
+              ) },
+              { key: "status", label: "Status", render: (r) => (
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                  {r.events.map((e) => <StatusBadge key={e.conversion_id} status={e.approval_status} />)}
+                </div>
+              ) },
+              { key: "payout", label: "Payout", render: (r) => formatPayout(r.total_payout, r.currency) },
+            ]}
+          />
+          <PrevNext page={page} hasMore={(conversions?.length ?? 0) === PAGE_SIZE} onChange={setPage} />
+        </>
       )}
 
       {tab === "postback" && (
