@@ -13,7 +13,7 @@ interface Detail {
   campaign_id: string; name: string; status: string; logo_url: string | null; description: string | null;
   category: string | null; kind: string; tracking_only: boolean; countries: string[];
   approval_mode: "promote_immediately" | "requires_approval"; tracking_window_hours: number | null; reserved_slot: number | null;
-  events: { event_name: string; payout: number; completion_source: string }[]; max_payout: number | null;
+  events: { event_name: string; payout: number; default_payout: number; is_custom_payout: boolean; completion_source: string }[]; max_payout: number | null;
   access_status: "pending" | "approved" | "rejected" | null; tracking_url: string | null;
   analytics: { total_clicks: number; countries: number; by_os: Tally[]; by_browser: Tally[]; by_country: Tally[]; by_city: Tally[] };
   postback: { configured: boolean; url_template: string | null; enabled: boolean };
@@ -170,14 +170,25 @@ export function PublisherCampaignDetailPage() {
         {d.countries.length > 0 && <div className="qx-tagrow">{d.countries.map((c) => <span className="qx-tag" key={c}>{c}</span>)}</div>}
       </Panel>
 
-      <Panel icon={<IconReports width={22} height={22} />} title="Conversion Goals" sub="Events and payouts mapped to this campaign.">
+      <Panel icon={<IconReports width={22} height={22} />} title="Conversion Goals" sub="Your effective payout per event for this campaign.">
         {d.events.map((e) => (
           <div className="qx-goal" key={e.event_name}>
             <div className="qx-goal-top">
               <div className="qx-goal-icon"><IconLink width={20} height={20} /></div>
-              <div><div style={{ fontWeight: 700, fontSize: 18, textTransform: "capitalize" }}>{e.event_name.replace(/_/g, " ")}</div>
-                <div className="qx-csub">Fixed Payout</div></div>
-              <div className="qx-goal-amount">₹{e.payout}</div>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 18, textTransform: "capitalize" }}>{e.event_name.replace(/_/g, " ")}</div>
+                <div className="qx-csub">
+                  {e.is_custom_payout ? (
+                    <span style={{ color: "var(--qx-success)", fontWeight: 600 }}>
+                      Your Payout <span style={{ color: "var(--text-muted)", fontWeight: 400, marginLeft: 6 }}>Default ₹{e.default_payout}</span>
+                    </span>
+                  ) : "Fixed Payout"}
+                </div>
+              </div>
+              <div className="qx-goal-amount" style={e.is_custom_payout ? { color: "var(--qx-success)" } : {}}>
+                ₹{e.payout}
+                {e.is_custom_payout && <span className="qx-tag ok" style={{ fontSize: 11, marginLeft: 8, verticalAlign: "middle" }}>Custom</span>}
+              </div>
             </div>
             <div className="qx-tagrow"><span className="qx-tag">VALUE: <code>{e.event_name}</code></span><span className="qx-tag ok">Quota: Unlimited</span></div>
           </div>

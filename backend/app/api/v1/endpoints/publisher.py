@@ -271,10 +271,23 @@ async def publisher_campaign_detail(campaign_id: str, user: CurrentUser = Depend
             settings_service.build_tracking_url_from_base(base, link["campaign_code"], link["public_code"]) if base else None
         )
     clicks = await tracking_repository.clicks_for_campaign(publisher_id, campaign_id)
-    events = [
-        {"event_name": e["event_name"], "payout": e["payout"], "completion_source": e["completion_source"]}
-        for e in cfg.get("events", [])
-    ]
+    # Merge publisher's custom payout overrides into event list.
+    # admin can set different ₹ per event per publisher at approval time.
+    custom_payouts: dict[str, float] = {}
+    if access and access.get("custom_payouts"):
+        custom_payouts = {k.lower(): v for k, v in access["custom_payouts"].items()}
+    events = []
+    for e in cfg.get("events", []):
+        name_lower = e["event_name"].lower()
+        default_payout = e["payout"]
+        effective_payout = custom_payouts.get(name_lower, default_payout)
+        events.append({
+            "event_name": e["event_name"],
+            "payout": effective_payout,            # what this publisher actually earns
+            "default_payout": default_payout,       # campaign default (shown as reference)
+            "is_custom_payout": name_lower in custom_payouts,
+            "completion_source": e["completion_source"],
+        })
     postback = await conversion_repository.get_postback_config(publisher_id, campaign_id)
     logs, _ = await conversion_repository.list_outbound(publisher_id=publisher_id, campaign_id=campaign_id, skip=0, limit=10)
     return {

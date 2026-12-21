@@ -28,8 +28,15 @@ export function LoginPage() {
     <div className="qx-login-wrap">
       <div className="qx-login-card" data-testid="login-card">
         <BrandLogo />
-        <p className="qx-login-subtitle">Sign in to continue to your account</p>
-        <ErrorBanner message={error} />
+        <p className="qx-login-subtitle">Enter your credentials to access your account</p>
+        {error && error.toLowerCase().includes("deactivated") ? (
+          <div style={{ background: "var(--surface-warn, #fef3c7)", border: "1px solid var(--warn, #f59e0b)", borderRadius: 10, padding: "12px 16px", marginBottom: 12 }}>
+            <div style={{ fontWeight: 700, marginBottom: 4, color: "var(--warn-text, #92400e)" }}>Account Deactivated</div>
+            <div style={{ fontSize: 13, color: "var(--text-muted, #78716c)" }}>Your account has been temporarily deactivated. Please contact support or your account manager to reactivate access.</div>
+          </div>
+        ) : (
+          <ErrorBanner message={error} />
+        )}
         <form onSubmit={handleSubmit}>
           <EmailInput id="email" label="Email" placeholder="name@example.com" value={email} onChange={setEmail}
             required autoComplete="username" testId="login-email-input" />

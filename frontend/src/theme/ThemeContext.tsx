@@ -13,9 +13,9 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 function getInitialTheme(): Theme {
   // Mirrors the inline script in index.html so React's state matches what
   // was already applied to <html data-theme="..."> before this ran —
-  // no flash, no mismatch.
+  // no flash, no mismatch. Defaults to "light".
   const attr = document.documentElement.getAttribute("data-theme");
-  return attr === "light" ? "light" : "dark";
+  return attr === "dark" ? "dark" : "light";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

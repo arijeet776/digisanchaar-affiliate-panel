@@ -47,6 +47,7 @@ export function PublishersPage() {
   const [resetFor, setResetFor] = useState<PublisherRow | null>(null);
   const [resetResult, setResetResult] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [impersonating, setImpersonating] = useState<string | null>(null);
 
   function load() {
     api
@@ -112,6 +113,35 @@ export function PublishersPage() {
     }
   }
 
+  async function toggleStatus(row: PublisherRow) {
+    const newStatus = row.account_status === "active" ? "deactivated" : "active";
+    setBusy(true);
+    setError(null);
+    try {
+      await api.post(`/publishers/${row.user_id}/set-status`, { status: newStatus });
+      load();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Status update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loginAsPublisher(row: PublisherRow) {
+    setImpersonating(row.user_id);
+    setError(null);
+    try {
+      const r = await api.post<{ access_token: string; refresh_token: string }>(`/auth/impersonate/${row.user_id}`, {});
+      const { access_token, refresh_token } = r.data;
+      const url = `/impersonate?token=${encodeURIComponent(access_token)}&refresh=${encodeURIComponent(refresh_token)}`;
+      window.open(url, "_blank");
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Impersonation failed");
+    } finally {
+      setImpersonating(null);
+    }
+  }
+
   async function resetPassword(row: PublisherRow) {
     setBusy(true);
     setError(null);
@@ -147,7 +177,7 @@ export function PublishersPage() {
 
       <ErrorBanner message={error} />
 
-      <div className="qx-row" style={{ marginBottom: 14 }}>
+      <div className="qx-row" style={{ marginBottom: 8 }}>
         <input
           className="qx-input"
           placeholder="Search by name, email, publisher ID…"
@@ -181,6 +211,29 @@ export function PublishersPage() {
             if (e.key === "Enter") setParams(next({ manager_id: e.currentTarget.value }));
           }}
         />
+      </div>
+      <div className="qx-row" style={{ marginBottom: 14, gap: 8 }}>
+        <button
+          className={`qx-btn qx-btn-sm${status === "pending" ? " qx-btn-primary" : ""}`}
+          onClick={() => setParams(next({ status: status === "pending" ? "" : "pending" }))}
+        >
+          Pending Applications {status === "pending" ? "✓" : ""}
+        </button>
+        <button
+          className={`qx-btn qx-btn-sm${status === "active" ? " qx-btn-primary" : ""}`}
+          onClick={() => setParams(next({ status: status === "active" ? "" : "active" }))}
+        >
+          Active {status === "active" ? "✓" : ""}
+        </button>
+        <button
+          className={`qx-btn qx-btn-sm${status === "deactivated" ? " qx-btn-primary" : ""}`}
+          onClick={() => setParams(next({ status: status === "deactivated" ? "" : "deactivated" }))}
+        >
+          Deactivated {status === "deactivated" ? "✓" : ""}
+        </button>
+        <span style={{ fontSize: 12, color: "var(--text-muted)", alignSelf: "center" }}>
+          {total} publisher{total !== 1 ? "s" : ""} found
+        </span>
       </div>
 
       {rows.length === 0 ? (
@@ -245,6 +298,26 @@ export function PublishersPage() {
                         <button className="qx-btn qx-btn-sm" disabled={busy} onClick={() => setResetFor(p)} data-testid={`reset-password-${p.publisher_id}`}>
                           Reset Password
                         </button>
+                        {p.account_status === "active" ? (
+                          <button className="qx-btn qx-btn-sm qx-btn-danger" disabled={busy} onClick={() => toggleStatus(p)} data-testid={`deactivate-${p.publisher_id}`}>
+                            Deactivate
+                          </button>
+                        ) : (
+                          <button className="qx-btn qx-btn-sm qx-btn-primary" disabled={busy} onClick={() => toggleStatus(p)} data-testid={`activate-${p.publisher_id}`}>
+                            Activate
+                          </button>
+                        )}
+                        {p.account_status === "active" && (
+                          <button
+                            className="qx-btn qx-btn-sm"
+                            disabled={impersonating === p.user_id}
+                            onClick={() => loginAsPublisher(p)}
+                            data-testid={`impersonate-${p.publisher_id}`}
+                            title="Open publisher panel as this user in a new tab"
+                          >
+                            {impersonating === p.user_id ? "Opening…" : "Login as Publisher"}
+                          </button>
+                        )}
                       </div>
                     )}
                   </td>
