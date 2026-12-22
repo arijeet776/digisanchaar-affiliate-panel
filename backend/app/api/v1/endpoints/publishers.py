@@ -64,7 +64,9 @@ async def list_publishers(
             raise ForbiddenError("Manager profile not found for current user")
         profiles = await publisher_repository.list_publishers_by_manager(manager_profile["manager_id"])
 
-    # Email lives in `users`, so q is matched after the join below (name, publisher_id or email).
+    # NOTE: We intentionally do NOT pre-filter by q here, because email lives in the
+    # `users` collection, not `publishers`. Filtering after the join (below) allows
+    # searching by name, publisher_id, OR email without missing results.
     needle = q.lower() if q else None
 
     db = get_database()
@@ -78,7 +80,7 @@ async def list_publishers(
             continue
         if status is not None and u["account_status"] != status.value:
             continue
-        if q and needle not in u["email"].lower() and needle not in p["display_name"].lower() and needle not in p["publisher_id"]:
+        if needle and needle not in u["email"].lower() and needle not in p["display_name"].lower() and needle not in p["publisher_id"]:
             continue
         joined.append(
             {
@@ -108,7 +110,7 @@ async def get_publisher(user_id: str, user: CurrentUser = Depends(_super_admin_o
 
     profile = await publisher_repository.get_publisher_by_user_id(user_id)
     if profile is None:
-        raise NotFoundError("We could not find this publisher. It may have been removed.")
+        raise NotFoundError("Publisher not found")
 
     if user.role == Role.MANAGER:
         manager_profile = await manager_repository.get_manager_by_user_id(user.user_id)
@@ -167,7 +169,7 @@ async def reset_publisher_password(user_id: str, user: CurrentUser = Depends(_su
 
     profile = await publisher_repository.get_publisher_by_user_id(user_id)
     if profile is None:
-        raise NotFoundError("We could not find this publisher. It may have been removed.")
+        raise NotFoundError("Publisher not found")
     if user.role == Role.MANAGER:
         manager_profile = await manager_repository.get_manager_by_user_id(user.user_id)
         if manager_profile is None or manager_profile.get("manager_id") != profile["manager_id"]:

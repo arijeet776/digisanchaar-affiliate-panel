@@ -1,8 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../components/Common";
 import { FoundationNote } from "../components/Common";
+import { IconShield } from "../components/Icons";
+
+function StatCard({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className="qx-stat-card">
+      <div className="qx-stat-watermark">{icon}</div>
+      <div className="qx-stat-icon">{icon}</div>
+      <div className="qx-stat-label">{label}</div>
+      <div className="qx-stat-value">{value}</div>
+    </div>
+  );
+}
 
 interface BlockedIp {
   id: string;
@@ -81,11 +93,11 @@ export function FraudPage() {
       <ErrorBanner message={error} />
 
       {overview && (
-        <div className="qx-kpi-grid" style={{ marginTop: 16 }}>
-          <div className="qx-kpi-card"><div className="qx-kpi-label">Blocked</div><div className="qx-kpi-value">{overview.blocked}</div></div>
-          <div className="qx-kpi-card"><div className="qx-kpi-label">Permanently blocked</div><div className="qx-kpi-value">{overview.permanent_block}</div></div>
-          <div className="qx-kpi-card"><div className="qx-kpi-label">Marked safe</div><div className="qx-kpi-value">{overview.safe}</div></div>
-          <div className="qx-kpi-card"><div className="qx-kpi-label">Under investigation</div><div className="qx-kpi-value">{overview.under_investigation}</div></div>
+        <div className="qx-stat-grid qx-stat-grid-hiq" style={{ marginTop: 16 }}>
+          <StatCard icon={<IconShield width={22} height={22} />} label="Blocked" value={overview.blocked.toLocaleString("en-US")} />
+          <StatCard icon={<IconShield width={22} height={22} />} label="Permanently Blocked" value={overview.permanent_block.toLocaleString("en-US")} />
+          <StatCard icon={<IconShield width={22} height={22} />} label="Marked Safe" value={overview.safe.toLocaleString("en-US")} />
+          <StatCard icon={<IconShield width={22} height={22} />} label="Under Investigation" value={overview.under_investigation.toLocaleString("en-US")} />
         </div>
       )}
 

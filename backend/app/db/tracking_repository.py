@@ -70,7 +70,7 @@ async def ensure_campaign_code(campaign_id: str) -> str:
                 raise ServiceUnavailableError("Campaign disappeared while assigning public code")
             if existing.get("public_code"):
                 return existing["public_code"]
-        raise ConflictError("We could not complete this request right now. Please try again.")
+        raise ConflictError("Could not allocate a campaign code, please retry")
     except DuplicateKeyError:
         raise ConflictError("Campaign code collision, please retry")
     except PyMongoError as exc:
@@ -96,7 +96,7 @@ async def ensure_publisher_code(publisher_id: str) -> str:
                 raise ServiceUnavailableError("Publisher disappeared while assigning public code")
             if existing.get("public_code"):
                 return existing["public_code"]
-        raise ConflictError("We could not complete this request right now. Please try again.")
+        raise ConflictError("Could not allocate a publisher code, please retry")
     except PyMongoError as exc:
         raise ServiceUnavailableError("Publisher store unavailable") from exc
 
@@ -113,7 +113,7 @@ async def create_tracking_link(doc: dict) -> dict:
             continue
         except PyMongoError as exc:
             raise ServiceUnavailableError("Tracking link store unavailable") from exc
-    raise ConflictError("We could not complete this request right now. Please try again.")
+    raise ConflictError("Could not allocate a tracking link code, please retry")
 
 
 async def find_active_link(campaign_id: str, publisher_id: str) -> dict | None:
@@ -166,7 +166,7 @@ async def insert_click(doc: dict) -> dict:
             continue
         except PyMongoError as exc:
             raise ServiceUnavailableError("Click store unavailable") from exc
-    raise ConflictError("We could not complete this request right now. Please try again.")
+    raise ConflictError("Could not allocate a click id, please retry")
 
 
 async def count_clicks(campaign_id: str, since: datetime | None = None) -> int:

@@ -11,11 +11,11 @@
     <script>
       // Applied before the app renders, to avoid a flash of the wrong theme.
       // User's explicit choice (localStorage) always wins; otherwise default
-      // to the dark experience (the primary DigiSanchaar visual language).
+      // to the light experience.
       (function () {
         var stored = null;
         try { stored = localStorage.getItem("qx-theme"); } catch (e) {}
-        var theme = stored === "light" || stored === "dark" ? stored : "dark";
+        var theme = stored === "light" || stored === "dark" ? stored : "light";
         document.documentElement.setAttribute("data-theme", theme);
         // Global accent: cached server value for first paint; default Deep Yellow.
         var accents = ["deep-yellow", "deep-sky", "deep-orange", "hasmind-purple"];

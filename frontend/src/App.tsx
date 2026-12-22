@@ -16,7 +16,6 @@ import { CampaignDetailPage } from "./pages/CampaignDetailPage";
 import { CampaignEditPage } from "./pages/CampaignEditPage";
 import { TrackingLinksPage } from "./pages/TrackingLinksPage";
 import { ReportsPage } from "./pages/ReportsPage";
-import { DetailedReportsPage, ManagerDetailedReportsPage } from "./pages/DetailedReportsPage";
 import { FinancialsPage } from "./pages/FinancialsPage";
 import { SecurityOpsPage } from "./pages/SecurityOpsPage";
 import { AccessRequestsPage } from "./pages/AccessRequestsPage";
@@ -78,6 +77,7 @@ export default function App() {
           {/* legacy invite links (pre-16.2.1) */}
           <Route path="/onboarding/publisher" element={<RegisterPage />} />
           <Route path="/onboarding/manager" element={<RegisterPage />} />
+          {/* Admin impersonation: tokens come via URL params, stored, then redirect to home */}
           <Route path="/impersonate" element={<ImpersonatePage />} />
 
           {/* Super Admin panel */}
@@ -92,7 +92,6 @@ export default function App() {
           <Route path="/campaigns/:campaignId/edit" element={<Protected roles={SUPER_ADMIN}><CampaignEditPage /></Protected>} />
           <Route path="/tracking-links" element={<Protected roles={SUPER_ADMIN}><TrackingLinksPage /></Protected>} />
           <Route path="/reports" element={<Protected roles={SUPER_ADMIN}><ReportsPage /></Protected>} />
-          <Route path="/detailed-reports" element={<Protected roles={SUPER_ADMIN}><DetailedReportsPage /></Protected>} />
           <Route path="/financials" element={<Protected roles={SUPER_ADMIN}><FinancialsPage /></Protected>} />
           <Route path="/access-requests" element={<Protected roles={SUPER_ADMIN}><AccessRequestsPage /></Protected>} />
           <Route path="/conversion-review" element={<Protected roles={SUPER_ADMIN}><ConversionReviewPage /></Protected>} />
@@ -116,8 +115,6 @@ export default function App() {
           <Route path="/manager/publishers" element={<Protected roles={MANAGER}><ManagerPublishersPage /></Protected>} />
           <Route path="/manager/campaigns" element={<Protected roles={MANAGER}><ManagerCampaignsPage /></Protected>} />
           <Route path="/manager/campaigns/:campaignId" element={<Protected roles={MANAGER}><ManagerCampaignDetailPage /></Protected>} />
-          <Route path="/manager/tracking-links" element={<Protected roles={MANAGER}><TrackingLinksPage /></Protected>} />
-          <Route path="/manager/detailed-reports" element={<Protected roles={MANAGER}><ManagerDetailedReportsPage /></Protected>} />
           <Route path="/manager/reports" element={<Protected roles={MANAGER}><ManagerReportsPage /></Protected>} />
           <Route path="/manager/financials" element={<Protected roles={MANAGER}><ManagerFinancialsPage /></Protected>} />
 

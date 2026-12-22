@@ -15,7 +15,7 @@ from app.core.rbac import CurrentUser
 from app.db import campaign_access_repository as repo
 from app.db import campaign_repository, manager_repository, publisher_repository, tracking_repository
 from app.db.audit_repository import record as audit_record
-from app.services import email_service, tracking_service
+from app.services import tracking_service
 
 
 async def _publisher_profile(user: CurrentUser) -> dict:
@@ -59,6 +59,17 @@ def _normalize_custom_payouts(cfg: dict | None, custom_payouts: dict[str, float]
     return out or None
 
 
+def publisher_events(cfg: dict | None, access: dict | None) -> list[dict]:
+    """Campaign events with THIS publisher's payout: the amount allotted on
+    their access record wins, else the campaign default. Every publisher-facing
+    payout display must go through here."""
+    overrides = (access or {}).get("custom_payouts") or {}
+    return [
+        {**e, "payout": overrides.get(e["event_name"].lower(), e["payout"])}
+        for e in (cfg or {}).get("events", [])
+    ]
+
+
 async def list_available(user: CurrentUser, skip: int, limit: int, search: str | None, category: str | None = None,
                          kind: str | None = None, country: str | None = None, mode: str | None = None,
                          sort: str = "newest") -> dict:
@@ -81,7 +92,7 @@ async def list_available(user: CurrentUser, skip: int, limit: int, search: str |
             continue
         acc = access.get(c["campaign_id"])
         link = await _link_for(c["campaign_id"], profile["publisher_id"])
-        events = [{"event_name": e["event_name"], "payout": e["payout"]} for e in cfg.get("events", [])]
+        events = publisher_events(cfg, access.get(c["campaign_id"]))
         items.append({
             "campaign_id": c["campaign_id"],
             "name": c["summary"]["name"],
@@ -97,12 +108,12 @@ async def list_available(user: CurrentUser, skip: int, limit: int, search: str |
             "created_at": c.get("created_at"),
             "tracking_window_hours": cfg.get("tracking_window_hours"),
             "events": events,
-            "max_payout": max((e["payout"] for e in events), default=None),
+            "total_payout": round(sum(e["payout"] for e in events), 2) if events else None,
             "access_status": acc["status"] if acc else None,
             "has_link": link is not None,
         })
     if sort == "payout":
-        items.sort(key=lambda i: i["max_payout"] or 0, reverse=True)
+        items.sort(key=lambda i: i["total_payout"] or 0, reverse=True)
     elif sort == "oldest":
         items.sort(key=lambda i: str(i["created_at"] or ""))
     else:
@@ -168,27 +179,6 @@ async def list_applications(user: CurrentUser, status: str | None, skip: int, li
     return {"items": items, "total": total}
 
 
-async def _notify_publisher_access_approved(campaign_id: str, publisher_id: str) -> None:
-    """Best-effort email to the publisher that their campaign access is live.
-    Never raises — the approval itself has already been committed."""
-    try:
-        from app.db import user_repository
-        pub = await publisher_repository.get_publisher_by_publisher_id(publisher_id)
-        if not pub or not pub.get("user_id"):
-            return
-        u = await user_repository.get_user_by_id(pub["user_id"])
-        email = getattr(u, "email", None) or (u.get("email") if isinstance(u, dict) else None)
-        if not email:
-            return
-        campaign = await campaign_repository.get_campaign(campaign_id) or {}
-        cname = (campaign.get("summary") or {}).get("name") or campaign_id
-        await email_service.send_campaign_access_approved(
-            email, pub.get("display_name") or "there", cname, campaign_id)
-    except Exception:  # noqa: BLE001
-        import logging
-        logging.getLogger("app.campaign_access").exception("campaign access email failed")
-
-
 async def decide(user: CurrentUser, access_id: str, approve: bool, note: str | None,
                  custom_payouts: dict[str, float] | None = None) -> dict:
     rec = await repo.get_by_id(access_id)
@@ -212,7 +202,6 @@ async def decide(user: CurrentUser, access_id: str, approve: bool, note: str | N
     link = None
     if approve:
         link = await tracking_service.generate_link_for_access(rec["campaign_id"], rec["publisher_id"], user.user_id)
-        await _notify_publisher_access_approved(rec["campaign_id"], rec["publisher_id"])
     await audit_record(
         audit_actions.CAMPAIGN_ACCESS_APPROVED if approve else audit_actions.CAMPAIGN_ACCESS_REJECTED,
         actor_user_id=user.user_id,
@@ -233,11 +222,11 @@ async def assign(user: CurrentUser, campaign_id: str, publisher_id: str,
         raise NotFoundError("Campaign not available")
     publisher = await publisher_repository.get_publisher_by_publisher_id(publisher_id)
     if publisher is None:
-        raise NotFoundError("We could not find this publisher. It may have been removed.")
+        raise NotFoundError("Publisher not found")
     if user.role == Role.MANAGER:
         m = await manager_repository.get_manager_by_user_id(user.user_id)
         if m is None or publisher.get("manager_id") != m["manager_id"]:
-            raise NotFoundError("We could not find this publisher. It may have been removed.")
+            raise NotFoundError("Publisher not found")  # no existence leak across managers
 
     cfg = await campaign_repository.get_current_config(campaign)
     normalized_payouts = _normalize_custom_payouts(cfg, custom_payouts)
@@ -254,7 +243,6 @@ async def assign(user: CurrentUser, campaign_id: str, publisher_id: str,
         doc = await repo.set_custom_payouts(campaign_id, publisher_id, normalized_payouts) or doc
 
     link = await tracking_service.generate_link_for_access(campaign_id, publisher_id, user.user_id)
-    await _notify_publisher_access_approved(campaign_id, publisher_id)
     await audit_record(
         audit_actions.CAMPAIGN_ACCESS_APPROVED, actor_user_id=user.user_id,
         metadata={"campaign_id": campaign_id, "publisher_id": publisher_id, "assigned": True,

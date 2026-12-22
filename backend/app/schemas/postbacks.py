@@ -38,7 +38,6 @@ class InboundLogItem(BaseModel):
     external_conversion_id: str | None
     conversion_id: str | None
     error: str | None
-    raw_platform_parameters: dict | None = None
 
 
 class OutboundLogItem(BaseModel):

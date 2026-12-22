@@ -27,14 +27,9 @@ from app.services import email_service, otp_service
 
 
 _STATUS_MESSAGES = {
-    AccountStatus.PENDING: "Your account is awaiting approval. You will be able to sign in as soon as it has been approved.",
-    AccountStatus.REJECTED: "Your registration was not approved. Please contact support if you would like more information.",
-    AccountStatus.SUSPENDED: "Your account has been suspended. Please contact support to restore access.",
-    AccountStatus.DEACTIVATED: "This account has been closed. Please contact support if you believe this is a mistake.",
+    AccountStatus.PENDING: "Your account is pending Super Admin approval.",
+    AccountStatus.REJECTED: "Your account registration has been rejected.",
 }
-
-NO_ACCOUNT_MESSAGE = "We could not find an account with this email address. Please check the address or register for a new account."
-WRONG_PASSWORD_MESSAGE = "The password you entered is incorrect. Please try again, or use \"Forgot password\" to reset it."
 
 
 class LoginResult:
@@ -56,16 +51,11 @@ async def login(email: str, password: str) -> LoginResult:
     email = normalize_email(email)
     user = await user_repository.get_user_by_email(email)
 
-    # Product decision: the sign-in screen tells people exactly what went wrong
-    # (no account vs. wrong password) instead of one generic line. Brute-force
-    # protection stays in the login rate limit, not in vague wording.
-    if user is None:
-        await audit_record(audit_actions.LOGIN_FAILED, actor_user_id=None, metadata={"email": email, "reason": "no_account"})
-        raise UnauthorizedError(NO_ACCOUNT_MESSAGE)
-    if not verify_password(password, user.password_hash):
-        await audit_record(audit_actions.LOGIN_FAILED, actor_user_id=user.id, target_user_id=user.id,
-                           metadata={"email": email, "reason": "wrong_password"})
-        raise UnauthorizedError(WRONG_PASSWORD_MESSAGE)
+    # Same generic failure for "no such user" and "wrong password" — spec §7/§51
+    # (avoid confirming account existence to an unauthenticated caller).
+    if user is None or not verify_password(password, user.password_hash):
+        await audit_record(audit_actions.LOGIN_FAILED, actor_user_id=None, metadata={"email": email})
+        raise UnauthorizedError("Invalid email or password")
 
     if user.account_status != AccountStatus.ACTIVE:
         # Safe to be specific here (spec §7 draws the enumeration line at
@@ -73,7 +63,7 @@ async def login(email: str, password: str) -> LoginResult:
         # know the password, so confirming status isn't an enumeration leak.
         await audit_record(audit_actions.LOGIN_FAILED, actor_user_id=user.id, target_user_id=user.id,
                             metadata={"reason": user.account_status.value})
-        raise UnauthorizedError(_STATUS_MESSAGES.get(user.account_status, "Your account is currently unavailable. Please contact support."))
+        raise UnauthorizedError(_STATUS_MESSAGES.get(user.account_status, f"Account is {user.account_status.value}"))
 
     access, refresh = await _issue_session(user.id, user.role.value)
     await audit_record(audit_actions.LOGIN_SUCCESS, actor_user_id=user.id, target_user_id=user.id)
@@ -84,17 +74,17 @@ async def refresh(refresh_token: str) -> tuple[str, str]:
     payload = decode_token(refresh_token, expected_type="refresh")
     user_id, jti = payload.get("sub"), payload.get("jti")
     if not user_id or not jti:
-        raise UnauthorizedError("Your session has expired. Please sign in again.")
+        raise UnauthorizedError("Malformed refresh token")
 
     session = await session_repository.get_session(jti)
     if not session_repository.is_session_live(session):
-        raise UnauthorizedError("Your session has expired. Please sign in again.")
+        raise UnauthorizedError("Session is no longer valid")
 
     user = await user_repository.get_user_by_id(user_id)
     if user is None or user.account_status != AccountStatus.ACTIVE:
         await session_repository.revoke_session(jti)
         await audit_record(audit_actions.REFRESH_DENIED_INACTIVE_USER, actor_user_id=user_id, target_user_id=user_id)
-        raise UnauthorizedError("Your account is not active. Please contact support.")
+        raise UnauthorizedError("Account is not active")
 
     # Rotation: the old session is spent the moment it's used to refresh.
     await session_repository.revoke_session(jti)
@@ -135,11 +125,11 @@ async def reset_password(email: str, otp_code: str, new_password: str) -> None:
     email = normalize_email(email)
     user = await user_repository.get_user_by_email(email)
     if user is None:
-        raise UnauthorizedError("That code is incorrect or has expired. Please request a new one.")
+        raise UnauthorizedError("Invalid or expired code")
 
     result = await otp_service.verify_otp(user.id, OTPPurpose.PASSWORD_RESET, otp_code)
     if not result.success:
-        raise UnauthorizedError("That code is incorrect or has expired. Please request a new one.")
+        raise UnauthorizedError("Invalid or expired code")
 
     db = get_database()
     from bson import ObjectId

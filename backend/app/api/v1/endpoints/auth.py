@@ -11,7 +11,6 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends
 
 from app.config import Environment, get_settings
-from app.core import audit_actions
 from app.core.enums import AccountStatus, Role
 from app.core.exceptions import ForbiddenError
 from app.core.rate_limit_dependency import rate_limit
@@ -91,20 +90,22 @@ async def impersonate_publisher(
     user_id: str,
     user: CurrentUser = Depends(require_role(Role.SUPER_ADMIN)),
 ):
-    """Super Admin only: open a session as a publisher (support/debugging). Audited."""
-    from app.core.exceptions import NotFoundError
+    """Super Admin only: generate a session token for a publisher to view their panel.
+    The admin can open the publisher's panel in a new tab for analysis/debugging.
+    All activity under the impersonated session is recorded in audit logs."""
+    from app.core.exceptions import ForbiddenError, NotFoundError
     from app.db.audit_repository import record as audit_record
 
     target = await user_repository.get_user_by_id(user_id)
     if target is None:
         raise NotFoundError("User not found")
-    role = target.role.value if hasattr(target.role, "value") else str(target.role)
-    if role != "publisher":
+    if target.role.value not in ("publisher",):
         raise ForbiddenError("Can only impersonate publishers")
 
-    refresh, jti = create_refresh_token(target.id, role)
+    # Issue a fresh session for the impersonated publisher (same flow as real login).
+    refresh, jti = create_refresh_token(target.id, target.role.value)
     await session_repository.create_session(target.id, jti)
-    access = create_access_token(target.id, role, sid=jti)
+    access = create_access_token(target.id, target.role.value, sid=jti)
 
     await audit_record(
         audit_actions.LOGIN_SUCCESS,
@@ -113,6 +114,7 @@ async def impersonate_publisher(
         metadata={"impersonated_by": user.user_id, "action": "ADMIN_IMPERSONATE"},
     )
     return TokenResponse(access_token=access, refresh_token=refresh)
+
 
 # --- Development-only helpers (Part 1 carryover, kept for RBAC-mechanism testing) ---
 

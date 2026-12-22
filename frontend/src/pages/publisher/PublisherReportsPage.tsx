@@ -94,6 +94,60 @@ interface Outbound {
   http_status: number | null; latency_ms: number | null; last_error: string | null;
 }
 
+
+function EventReport({ events }: { events: EventSummaryRow[] | null }) {
+  return (
+    <>
+      <div className="qx-section-title" style={{ marginBottom: 10 }}>Event Report</div>
+      <div className="qx-card" style={{ marginBottom: 18 }}>
+        <div className="qx-section-title" style={{ marginBottom: 12 }}>Conversions by Event</div>
+        {events === null ? (
+          <div className="qx-empty-state">Loading…</div>
+        ) : events.length === 0 ? (
+          <EmptyState message="No event data yet." />
+        ) : (
+          <div className="qx-table-wrap">
+            <table className="qx-table">
+              <thead>
+                <tr>
+                  <th>Event / Goal</th>
+                  <th style={{ textAlign: "right" }}>Conversions</th>
+                  <th style={{ textAlign: "right" }}>Payout</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((e) => (
+                  <tr key={e.event ?? "none"}>
+                    <td><span className="qx-tag ok">{e.event ?? "Unspecified event"}</span></td>
+                    <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{e.conversions}</td>
+                    <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{formatPayout(e.payout, e.currency)}</td>
+                  </tr>
+                ))}
+                <tr style={{ fontWeight: 700, borderTop: "2px solid var(--border)" }}>
+                  <td>Total</td>
+                  <td style={{ textAlign: "right" }}>{events.reduce((s, e) => s + e.conversions, 0)}</td>
+                  <td style={{ textAlign: "right" }}>{formatPayout(events.reduce((s, e) => s + e.payout, 0), events[0]?.currency ?? null)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function StatCard({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+  return (
+    <div className="qx-stat-card">
+      <div className="qx-stat-watermark">{icon}</div>
+      <div className="qx-stat-icon">{icon}</div>
+      <div className="qx-stat-label">{label}</div>
+      <div className="qx-stat-value">{children}</div>
+    </div>
+  );
+}
+
 function PrevNext({ page, hasMore, onChange }: { page: number; hasMore: boolean; onChange: (p: number) => void }) {
   return (
     <div className="qx-pagination">
@@ -106,16 +160,16 @@ function PrevNext({ page, hasMore, onChange }: { page: number; hasMore: boolean;
   );
 }
 
-interface Col<T> { key: string; label: string; render?: (r: T) => React.ReactNode }
+interface Col<T> { key: string; label: React.ReactNode; render?: (r: T) => React.ReactNode }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function RowTable<T extends Record<string, any>>({
-  rows, cols, keyField, loading, empty,
-}: { rows: T[]; cols: Col<T>[]; keyField: string; loading: boolean; empty: string }) {
+  rows, cols, keyField, loading, empty, className = "",
+}: { className?: string; rows: T[]; cols: Col<T>[]; keyField: string; loading: boolean; empty: string }) {
   if (loading) return <div className="qx-empty-state">Loading…</div>;
   if (rows.length === 0) return <EmptyState message={empty} />;
   return (
-    <div className="qx-table-wrap">
+    <div className={`qx-table-wrap ${className}`}>
       <table className="qx-table">
         <thead><tr>{cols.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
         <tbody>
@@ -143,6 +197,7 @@ export function PublisherReportsPage() {
   const [outbound, setOutbound] = useState<Outbound[] | null>(null);
   const [outboundTotal, setOutboundTotal] = useState(0);
   const [events, setEvents] = useState<EventSummaryRow[] | null>(null);
+  const [oldestFirst, setOldestFirst] = useState(false);
   const [viewUrl, setViewUrl] = useState<string | null>(null);
 
   const [range, setRange] = useState<Range>("");
@@ -172,6 +227,8 @@ export function PublisherReportsPage() {
     if (tab === "conversion") {
       api.get<Conv[]>("/publisher/conversions", { page, page_size: PAGE_SIZE, campaign_id: campaign || undefined, search: search || undefined, ...dates })
         .then((r) => setConversions(r.data)).catch(fail);
+      api.get<EventSummaryRow[]>("/publisher/conversions/event-summary", { campaign_id: campaign || undefined, ...dates })
+        .then((r) => setEvents(r.data)).catch(() => setEvents([]));
     } else if (tab === "performance") {
       api.get<Conv[]>("/publisher/conversions", { page, page_size: PAGE_SIZE, campaign_id: campaign || undefined, search: search || undefined, ...dates })
         .then((r) => setConversions(r.data)).catch(fail);
@@ -200,22 +257,22 @@ export function PublisherReportsPage() {
       <ErrorBanner message={error} />
 
       {tab === "conversion" && kpi && (
-        <div className="qx-stat-grid" style={{ marginBottom: 14 }}>
-          <div className="qx-stat-card"><div className="qx-stat-label">Total Conversions</div><div className="qx-stat-value">{kpi.conversions}</div></div>
-          <div className="qx-stat-card"><div className="qx-stat-label">Confirmed Earnings</div><div className="qx-stat-value">₹{kpi.earnings.toLocaleString("en-IN")}</div></div>
-          <div className="qx-stat-card"><div className="qx-stat-label">Awaiting Company Report</div><div className="qx-stat-value">₹{kpi.pending.toLocaleString("en-IN")}</div></div>
+        <div className="qx-stat-grid qx-stat-grid-hiq" style={{ marginBottom: 14 }}>
+          <StatCard icon={<IconReports width={22} height={22} />} label="Total Conversions">{kpi.conversions}</StatCard>
+          <StatCard icon={<IconFinancial width={22} height={22} />} label="Confirmed Earnings">₹{kpi.earnings.toLocaleString("en-IN")}</StatCard>
+          <StatCard icon={<IconFinancial width={22} height={22} />} label="Awaiting Company Report">₹{kpi.pending.toLocaleString("en-IN")}</StatCard>
         </div>
       )}
       {tab === "clicks" && kpi && (
-        <div className="qx-stat-grid" style={{ marginBottom: 14 }}>
-          <div className="qx-stat-card"><div className="qx-stat-label">Total Clicks</div><div className="qx-stat-value">{kpi.clicks}</div></div>
-          <div className="qx-stat-card"><div className="qx-stat-label">Conversion Rate</div><div className="qx-stat-value">{kpi.clicks ? ((kpi.conversions / kpi.clicks) * 100).toFixed(2) : "0.00"}%</div></div>
+        <div className="qx-stat-grid qx-stat-grid-hiq" style={{ marginBottom: 14 }}>
+          <StatCard icon={<IconLink width={22} height={22} />} label="Total Clicks">{kpi.clicks}</StatCard>
+          <StatCard icon={<IconLink width={22} height={22} />} label="Conversion Rate">{kpi.clicks ? ((kpi.conversions / kpi.clicks) * 100).toFixed(2) : "0.00"}%</StatCard>
         </div>
       )}
 
       {tab === "conversion" && (
         <>
-          {/* Event summary cards removed — moved to Performance Report tab */}
+          <EventReport events={events} />
           <Filters range={range} setRange={setRange} campaign={campaign} setCampaign={setCampaign} campaigns={campaigns}
             search={search} setSearch={setSearch} placeholder="Search conversions by click ID…" />
           <ColumnChooser visible={convCols} setVisible={setConvCols} all={[
@@ -223,10 +280,17 @@ export function PublisherReportsPage() {
             { key: "location", label: "Location" }, { key: "ip", label: "IP" }, { key: "event", label: "Event/Goal" },
             { key: "status", label: "Status" }, { key: "payout", label: "Payout" }, ...P_COLS]} />
           <RowTable<Conv>
-            rows={conversions ?? []} loading={conversions === null} empty="No conversions yet."
+            className="qx-hiq-report"
+            rows={[...(conversions ?? [])].sort((a, b) => (oldestFirst ? 1 : -1) * (Date.parse(a.date) - Date.parse(b.date)))}
+            loading={conversions === null} empty="No conversions yet."
             keyField="digisnr_click_id"
             cols={([
-              { key: "date", label: "Date", render: (r) => formatDateTime(r.date) },
+              { key: "date", label: <button type="button" className="qx-sort" onClick={() => setOldestFirst((v) => !v)}>Date ⇅</button>, render: (r) => (
+                <div>
+                  <div className="qx-date-main">{new Date(r.date).toLocaleDateString("en-GB")}</div>
+                  <div className="qx-date-time">{new Date(r.date).toLocaleTimeString("en-GB")}</div>
+                </div>
+              ) },
               { key: "click", label: "Click ID", render: (r) => <span className="qx-code-pill">{r.digisnr_click_id}</span> },
               { key: "campaign", label: "Campaign", render: (r) => campName(r.campaign_id, r.campaign_name) },
               { key: "location", label: "Location", render: (r) => formatLocation(r.city, r.state, r.country) },
@@ -326,45 +390,7 @@ export function PublisherReportsPage() {
             </>
           )}
 
-          {/* Event Report — separate section */}
-          <div className="qx-section-title" style={{ marginBottom: 10 }}>Event Report</div>
-
-          {/* Event-wise breakdown table */}
-          <div className="qx-card" style={{ marginBottom: 18 }}>
-            <div className="qx-section-title" style={{ marginBottom: 12 }}>Conversions by Event</div>
-            {events === null ? (
-              <div className="qx-empty-state">Loading…</div>
-            ) : events.length === 0 ? (
-              <EmptyState message="No event data yet." />
-            ) : (
-              <div className="qx-table-wrap">
-                <table className="qx-table">
-                  <thead>
-                    <tr>
-                      <th>Event / Goal</th>
-                      <th style={{ textAlign: "right" }}>Conversions</th>
-                      <th style={{ textAlign: "right" }}>Payout</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {events.map((e) => (
-                      <tr key={e.event ?? "none"}>
-                        <td><span className="qx-tag ok">{e.event ?? "Unspecified event"}</span></td>
-                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{e.conversions}</td>
-                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{formatPayout(e.payout, e.currency)}</td>
-                      </tr>
-                    ))}
-                    {/* Totals row */}
-                    <tr style={{ fontWeight: 700, borderTop: "2px solid var(--border)" }}>
-                      <td>Total</td>
-                      <td style={{ textAlign: "right" }}>{events.reduce((s, e) => s + e.conversions, 0)}</td>
-                      <td style={{ textAlign: "right" }}>{formatPayout(events.reduce((s, e) => s + e.payout, 0), events[0]?.currency ?? null)}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+          <EventReport events={events} />
 
           {/* Date / campaign filters for deeper breakdown */}
           <Filters range={range} setRange={setRange} campaign={campaign} setCampaign={setCampaign} campaigns={campaigns}

@@ -1063,3 +1063,25 @@ table.qx-table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-
 .qx-sidebar-logo { height: 58px; }
 .qx-sidebar-pub .qx-sidebar-logo { height: 64px; }
 .qx-sidebar-brand-mark { width: 34px; height: 34px; border-radius: 50%; padding: 0; background: transparent; object-fit: contain; }
+
+/* Publisher campaigns + conversion report: card-style tables (colours come from the theme) */
+.qx-hiq-campaigns { border-radius: 24px; overflow-x: auto; }
+.qx-hiq-campaigns thead, .qx-hiq-campaigns thead tr { background: var(--qx-gradient); }
+.qx-hiq-campaigns thead th { background: transparent; color: var(--accent-on); font-size: 16px; font-weight: 800; text-transform: none; letter-spacing: 0; padding: 26px 18px; white-space: nowrap; }
+.qx-hiq-campaigns tbody td { padding: 24px 18px; white-space: nowrap; }
+.qx-hiq-campaigns tbody tr:nth-child(even) td { background: var(--surface-hover); }
+.qx-kind-pill { display: inline-block; padding: 7px 14px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-primary-text); font-size: 12.5px; font-weight: 600; }
+.qx-pay-amt { color: var(--accent-primary-text); font-weight: 800; font-size: 17px; }
+.qx-pay-type { font-size: 12px; }
+.qx-delivery, .qx-country { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px; border: 1px solid var(--border); font-size: 13.5px; }
+.qx-delivery.online { color: var(--accent-primary-text); background: var(--accent-soft); }
+.qx-delivery.offline { color: var(--text-secondary); }
+.qx-country-list { display: flex; gap: 6px; }
+.qx-hiq-report { border-radius: 24px; }
+.qx-hiq-report table.qx-table thead { background: var(--surface); }
+.qx-hiq-report table.qx-table th { background: var(--accent-soft); color: var(--accent-primary-text); font-size: 15.5px; font-weight: 800; text-transform: none; letter-spacing: 0; padding: 24px 22px; border-bottom: 2px solid var(--border); white-space: nowrap; }
+.qx-hiq-report table.qx-table td { padding: 28px 22px; border-bottom: none; font-size: 15px; }
+.qx-hiq-report .qx-code-pill { font-size: 13px; padding: 8px 18px; }
+.qx-sort { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.qx-date-main { font-size: 16.5px; font-weight: 600; }
+.qx-date-time { font-size: 13px; color: var(--text-secondary); }
