@@ -59,6 +59,17 @@ def _normalize_custom_payouts(cfg: dict | None, custom_payouts: dict[str, float]
     return out or None
 
 
+def publisher_events(cfg: dict | None, access: dict | None) -> list[dict]:
+    """Campaign events with THIS publisher's payout: the amount allotted on
+    their access record wins, else the campaign default. Every publisher-facing
+    payout display must go through here."""
+    overrides = (access or {}).get("custom_payouts") or {}
+    return [
+        {**e, "payout": overrides.get(e["event_name"].lower(), e["payout"])}
+        for e in (cfg or {}).get("events", [])
+    ]
+
+
 async def list_available(user: CurrentUser, skip: int, limit: int, search: str | None, category: str | None = None,
                          kind: str | None = None, country: str | None = None, mode: str | None = None,
                          sort: str = "newest") -> dict:
@@ -81,7 +92,7 @@ async def list_available(user: CurrentUser, skip: int, limit: int, search: str |
             continue
         acc = access.get(c["campaign_id"])
         link = await _link_for(c["campaign_id"], profile["publisher_id"])
-        events = [{"event_name": e["event_name"], "payout": e["payout"]} for e in cfg.get("events", [])]
+        events = publisher_events(cfg, access.get(c["campaign_id"]))
         items.append({
             "campaign_id": c["campaign_id"],
             "name": c["summary"]["name"],
@@ -97,12 +108,12 @@ async def list_available(user: CurrentUser, skip: int, limit: int, search: str |
             "created_at": c.get("created_at"),
             "tracking_window_hours": cfg.get("tracking_window_hours"),
             "events": events,
-            "max_payout": max((e["payout"] for e in events), default=None),
+            "total_payout": round(sum(e["payout"] for e in events), 2) if events else None,
             "access_status": acc["status"] if acc else None,
             "has_link": link is not None,
         })
     if sort == "payout":
-        items.sort(key=lambda i: i["max_payout"] or 0, reverse=True)
+        items.sort(key=lambda i: i["total_payout"] or 0, reverse=True)
     elif sort == "oldest":
         items.sort(key=lambda i: str(i["created_at"] or ""))
     else:

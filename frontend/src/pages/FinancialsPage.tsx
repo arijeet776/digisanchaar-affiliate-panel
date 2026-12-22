@@ -1,8 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AppShell } from "../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../components/Common";
+import { IconFinancial, IconReports } from "../components/Icons";
 import { api, ApiError } from "../api/client";
 import { useAutoRefresh } from "../lib/useAutoRefresh";
+
+function StatCard({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className="qx-stat-card">
+      <div className="qx-stat-watermark">{icon}</div>
+      <div className="qx-stat-icon">{icon}</div>
+      <div className="qx-stat-label">{label}</div>
+      <div className="qx-stat-value">{value}</div>
+    </div>
+  );
+}
 
 interface Overview {
   total_publisher_liability: string;
@@ -135,40 +147,16 @@ export function FinancialsPage() {
       <ErrorBanner message={error} />
 
       {overview && (
-        <div className="qx-kpi-grid">
-          <div className="qx-kpi-card">
-            <div className="qx-kpi-label">Total Publisher Liability</div>
-            <div className="qx-kpi-value">₹{overview.total_publisher_liability}</div>
-          </div>
-          <div className="qx-kpi-card">
-            <div className="qx-kpi-label">Total Earned (all-time)</div>
-            <div className="qx-kpi-value">₹{overview.total_earned}</div>
-          </div>
-          <div className="qx-kpi-card">
-            <div className="qx-kpi-label">Pending Withdrawals</div>
-            <div className="qx-kpi-value">{overview.withdrawals_pending_count}</div>
-          </div>
-          <div className="qx-kpi-card">
-            <div className="qx-kpi-label">Approved (awaiting payment)</div>
-            <div className="qx-kpi-value">{overview.withdrawals_approved_count}</div>
-          </div>
-          <div className="qx-kpi-card">
-            <div className="qx-kpi-label">Paid</div>
-            <div className="qx-kpi-value">{overview.withdrawals_paid_count}</div>
-          </div>
-          <div className="qx-kpi-card">
-            <div className="qx-kpi-label">Rejected</div>
-            <div className="qx-kpi-value">{overview.withdrawals_rejected_count}</div>
-          </div>
-          <div className="qx-kpi-card">
-            <div className="qx-kpi-label">Held (pending withdrawals)</div>
-            <div className="qx-kpi-value">₹{overview.held_amount}</div>
-          </div>
+        <div className="qx-stat-grid qx-stat-grid-hiq">
+          <StatCard icon={<IconFinancial width={22} height={22} />} label="Total Publisher Liability" value={`₹${overview.total_publisher_liability}`} />
+          <StatCard icon={<IconFinancial width={22} height={22} />} label="Total Earned (all-time)" value={`₹${overview.total_earned}`} />
+          <StatCard icon={<IconReports width={22} height={22} />} label="Pending Withdrawals" value={overview.withdrawals_pending_count.toLocaleString("en-US")} />
+          <StatCard icon={<IconReports width={22} height={22} />} label="Approved (awaiting payment)" value={overview.withdrawals_approved_count.toLocaleString("en-US")} />
+          <StatCard icon={<IconReports width={22} height={22} />} label="Paid" value={overview.withdrawals_paid_count.toLocaleString("en-US")} />
+          <StatCard icon={<IconReports width={22} height={22} />} label="Rejected" value={overview.withdrawals_rejected_count.toLocaleString("en-US")} />
+          <StatCard icon={<IconFinancial width={22} height={22} />} label="Held (pending withdrawals)" value={`₹${overview.held_amount}`} />
           {parseFloat(overview.total_reversed) > 0 && (
-            <div className="qx-kpi-card">
-              <div className="qx-kpi-label">Reversed (chargebacks)</div>
-              <div className="qx-kpi-value">₹{overview.total_reversed}</div>
-            </div>
+            <StatCard icon={<IconFinancial width={22} height={22} />} label="Reversed (chargebacks)" value={`₹${overview.total_reversed}`} />
           )}
         </div>
       )}

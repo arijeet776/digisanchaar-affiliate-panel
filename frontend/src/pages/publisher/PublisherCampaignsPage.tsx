@@ -41,7 +41,7 @@ export function PublisherCampaignsPage() {
       ) : (
         <div data-testid="publisher-campaigns-list">
           <CampaignTable rows={rows} extraHead={["Top Payout"]}
-            extraCell={(r) => [`₹${Math.max(0, ...(r as Approved).events.map((e) => e.payout))}`]} />
+            extraCell={(r) => [`₹${Math.round((r as Approved).events.reduce((s, e) => s + e.payout, 0) * 100) / 100}`]} />
         </div>
       )}
     </AppShell>

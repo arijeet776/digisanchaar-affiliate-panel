@@ -16,7 +16,7 @@ interface TrackingLink {
   publisher_id: string;
   publisher_code: string;
   publisher_name: string | null;
-  manager_id: string;
+  manager_id: string | null;
   status: string;
   tracking_url: string | null;
   click_count: number;
@@ -98,7 +98,7 @@ export function TrackingLinksPage() {
                     <Link to={`/campaigns/${l.campaign_id}`}>{l.campaign_name ?? l.campaign_id}</Link>
                   </td>
                   <td>{l.publisher_name ? `${l.publisher_name} (${l.publisher_id})` : l.publisher_id}</td>
-                  <td>{l.manager_id}</td>
+                  <td>{l.manager_id ?? "—"}</td>
                   <td className="qx-amount">{l.click_count}</td>
                   <td><StatusBadge status={l.status} /></td>
                   <td>
@@ -125,7 +125,10 @@ export function TrackingLinksPage() {
 
       {generateOpen && (
         <GenerateLinkModal
-          onClose={() => setGenerateOpen(false)}
+          onClose={() => {
+            setGenerateOpen(false);
+            load();
+          }}
           onCreated={() => {
             setGenerateOpen(false);
             load();

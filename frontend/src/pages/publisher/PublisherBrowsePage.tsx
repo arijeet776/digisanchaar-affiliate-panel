@@ -8,10 +8,15 @@ import { IconFilter, IconSearch } from "../../components/Icons";
 interface Available {
   campaign_id: string; name: string; logo_url: string | null; tracking_only: boolean; status: string;
   approval_mode: "promote_immediately" | "requires_approval"; tracking_window_hours: number | null;
-  max_payout: number | null; access_status: "pending" | "approved" | "rejected" | null; has_link: boolean;
+  total_payout: number | null; kind: string; countries: string[]; access_status: "pending" | "approved" | "rejected" | null; has_link: boolean;
 }
 interface Resp { items: Available[]; total: number; facets: { categories: string[]; countries: string[] } }
 const PAGE_SIZE = 12;
+
+// "IN" -> 🇮🇳 (two regional-indicator letters); anything else gets a globe.
+const flag = (code: string) => /^[A-Za-z]{2}$/.test(code)
+  ? String.fromCodePoint(...[...code.toUpperCase()].map((ch) => 127397 + ch.charCodeAt(0)))
+  : "🌐";
 
 export function PublisherBrowsePage() {
   const [data, setData] = useState<Resp | null>(null);
@@ -75,11 +80,20 @@ export function PublisherBrowsePage() {
       ) : (
         <CampaignTable
           rows={data.items}
-          extraHead={["Payout", "Access"]}
+          extraHead={["Kind", "Payout", "Delivery", "Target Countries", "Access"]}
           extraCell={(r) => {
             const c = r as Available;
+            // A validation window means results come later from the company report.
+            const offline = !!c.tracking_window_hours;
             return [
-              c.max_payout != null ? `₹${c.max_payout}` : "—",
+              <span className="qx-kind-pill">{(c.kind || "standard").toUpperCase()}</span>,
+              c.total_payout != null ? <div><div className="qx-pay-amt">₹{c.total_payout}</div><div className="qx-pay-type">FIXED</div></div> : "—",
+              <span className={`qx-delivery ${offline ? "offline" : "online"}`}>{offline ? "⚡ Offline" : "🌐 Online"}</span>,
+              <div className="qx-country-list">
+                {c.countries?.length
+                  ? c.countries.map((code) => <span key={code} className="qx-country">{flag(code)} {code}</span>)
+                  : <span className="qx-country">🌐 All</span>}
+              </div>,
               c.has_link ? <StatusBadge status="approved" /> : c.access_status ? <StatusBadge status={c.access_status} /> :
                 <span className="qx-csub">{c.approval_mode === "requires_approval" ? "Approval required" : "Open"}</span>,
             ];

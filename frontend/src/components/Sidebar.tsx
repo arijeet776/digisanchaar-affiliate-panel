@@ -85,8 +85,8 @@ const MANAGER_NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
   },
 ];
 
-// Publisher: Dashboard, Campaign (All / Approved), Report (six sub-reports,
-// Event Report intentionally excluded), Account (Profile / Wallet / Postback
+// Publisher: Dashboard, Campaign (All / Approved), Report (sub-reports,
+// including Event Report), Account (Profile / Wallet / Postback
 // Settings), Settlements, Support & Help.
 const PUBLISHER_NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
   {
@@ -105,6 +105,7 @@ const PUBLISHER_NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
         children: [
           { to: "/publisher/reports?tab=conversion", label: "Conversion Report" },
           { to: "/publisher/reports?tab=clicks", label: "Clicks Report" },
+          { to: "/publisher/reports?tab=events", label: "Event Report" },
           { to: "/publisher/reports?tab=campaign", label: "Campaign Report" },
           { to: "/publisher/reports?tab=export", label: "Export Center" },
           { to: "/publisher/reports?tab=postback", label: "Postback Logs" },

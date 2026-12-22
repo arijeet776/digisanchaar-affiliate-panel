@@ -18,7 +18,7 @@ class TrackingLinkResponse(BaseModel):
     publisher_id: str
     publisher_code: str
     publisher_name: str | None
-    manager_id: str
+    manager_id: str | None = None  # publisher may not have a manager assigned yet
     status: str
     tracking_url: str | None  # canonical, server-built from the configured domain
     click_count: int

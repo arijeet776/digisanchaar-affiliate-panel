@@ -52,7 +52,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["Server-Timing"],
+        expose_headers=["Server-Timing", "X-Total-Count"],
     )
     app.add_middleware(RequestIdMiddleware)
 

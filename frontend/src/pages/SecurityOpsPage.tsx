@@ -1,8 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
-import { ErrorBanner, KpiCard } from "../components/Common";
+import { ErrorBanner } from "../components/Common";
 import { IconAudit, IconShield } from "../components/Icons";
+
+function StatCard({ icon, label, value }: { icon: ReactNode; label: string; value: string }) {
+  return (
+    <div className="qx-stat-card">
+      <div className="qx-stat-watermark">{icon}</div>
+      <div className="qx-stat-icon">{icon}</div>
+      <div className="qx-stat-label">{label}</div>
+      <div className="qx-stat-value">{value}</div>
+    </div>
+  );
+}
 
 interface Overview {
   audit_events_24h: number;
@@ -96,12 +107,12 @@ export function SecurityOpsPage() {
       <ErrorBanner message={error} />
 
       {overview && (
-        <div className="qx-kpi-grid" style={{ marginBottom: 24 }}>
-          <KpiCard label="Audit Events (24h)" metric={metric(overview.audit_events_24h)} icon={IconAudit} />
-          <KpiCard label="Login Failures (24h)" metric={metric(overview.login_failures_24h)} icon={IconShield} />
-          <KpiCard label="Open Support Tickets" metric={metric(overview.open_support_tickets)} icon={IconAudit} />
-          <KpiCard label="Blocked IPs" metric={metric(overview.blocked_ips)} icon={IconShield} />
-          <KpiCard label="IPs Under Investigation" metric={metric(overview.ips_under_investigation)} icon={IconShield} />
+        <div className="qx-stat-grid qx-stat-grid-hiq" style={{ marginBottom: 24 }}>
+          <StatCard icon={<IconAudit width={22} height={22} />} label="Audit Events (24h)" value={metric(overview.audit_events_24h).value.toLocaleString("en-US")} />
+          <StatCard icon={<IconShield width={22} height={22} />} label="Login Failures (24h)" value={metric(overview.login_failures_24h).value.toLocaleString("en-US")} />
+          <StatCard icon={<IconAudit width={22} height={22} />} label="Open Support Tickets" value={metric(overview.open_support_tickets).value.toLocaleString("en-US")} />
+          <StatCard icon={<IconShield width={22} height={22} />} label="Blocked IPs" value={metric(overview.blocked_ips).value.toLocaleString("en-US")} />
+          <StatCard icon={<IconShield width={22} height={22} />} label="IPs Under Investigation" value={metric(overview.ips_under_investigation).value.toLocaleString("en-US")} />
         </div>
       )}
 

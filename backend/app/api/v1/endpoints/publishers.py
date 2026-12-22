@@ -78,7 +78,7 @@ async def list_publishers(
             continue
         if status is not None and u["account_status"] != status.value:
             continue
-        if q and needle not in u["email"].lower() and needle not in p["display_name"].lower() and needle not in p["publisher_id"]:
+        if needle and needle not in u["email"].lower() and needle not in p["display_name"].lower() and needle not in p["publisher_id"]:
             continue
         joined.append(
             {

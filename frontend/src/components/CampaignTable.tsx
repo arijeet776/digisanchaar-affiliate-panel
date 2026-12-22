@@ -16,7 +16,7 @@ export function CampaignTable({ rows, extraHead, extraCell }: {
 }) {
   const navigate = useNavigate();
   return (
-    <div className="qx-grad-table">
+    <div className="qx-grad-table qx-hiq-campaigns">
       <table>
         <thead>
           <tr><th>ID</th><th>Campaign Name</th>{extraHead?.map((h) => <th key={h}>{h}</th>)}</tr>

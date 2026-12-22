@@ -89,7 +89,7 @@ export function PublisherHomePage() {
 
       {data && st && (
         <div className="pubdash">
-          <div className="qx-stat-grid qx-stat-grid-hiq">
+          <div className="qx-stat-grid qx-stat-grid-hiq qx-stat-blocks">
             <StatCard tone="blue" icon={<IconLink width={22} height={22} />} label={`${st.month_label} Clicks`} value={st.month.clicks.toLocaleString("en-US")} />
             <StatCard tone="violet" icon={<IconReports width={22} height={22} />} label={`${st.month_label} Conversions`} value={st.month.conversions.toLocaleString("en-US")}
               hint={<><span className="qx-up">↗ {cr(st.month.conversions, st.month.clicks)}%</span> CR</>} />

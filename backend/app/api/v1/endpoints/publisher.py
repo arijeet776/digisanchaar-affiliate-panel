@@ -18,6 +18,7 @@ from app.db import (
     publisher_repository, tracking_repository, user_repository,
 )
 from app.services import postback_service
+from app.services import campaign_access_service
 from app.services import publisher_report_service as prs
 from app.services import settings_service
 
@@ -80,6 +81,7 @@ async def publisher_campaigns(user: CurrentUser = Depends(_publisher_only)):
         if campaign is None or campaign["status"] != "active":
             continue
         config = await campaign_repository.get_current_config(campaign)
+        access = await campaign_access_repository.get(link["campaign_id"], profile["publisher_id"])
         out.append({
             "campaign_id": campaign["campaign_id"],
             "name": campaign["summary"]["name"],
@@ -90,7 +92,7 @@ async def publisher_campaigns(user: CurrentUser = Depends(_publisher_only)):
             "approval_mode": (config or {}).get("approval_mode") or "promote_immediately",
             "events": [
                 {"event_name": e["event_name"], "payout": e["payout"], "completion_source": e["completion_source"]}
-                for e in (config or {}).get("events", [])
+                for e in campaign_access_service.publisher_events(config, access)
             ],
         })
     return out
@@ -273,7 +275,7 @@ async def publisher_campaign_detail(campaign_id: str, user: CurrentUser = Depend
     clicks = await tracking_repository.clicks_for_campaign(publisher_id, campaign_id)
     events = [
         {"event_name": e["event_name"], "payout": e["payout"], "completion_source": e["completion_source"]}
-        for e in cfg.get("events", [])
+        for e in campaign_access_service.publisher_events(cfg, access)
     ]
     postback = await conversion_repository.get_postback_config(publisher_id, campaign_id)
     logs, _ = await conversion_repository.list_outbound(publisher_id=publisher_id, campaign_id=campaign_id, skip=0, limit=10)
@@ -293,7 +295,7 @@ async def publisher_campaign_detail(campaign_id: str, user: CurrentUser = Depend
         # on this campaign (None when the carrier isn't a p-slot). Never the raw name.
         "reserved_slot": (int(str(cfg.get("click_id_param"))[1:]) if re.fullmatch(r"[pP](10|[1-9])", str(cfg.get("click_id_param") or "")) else None),
         "events": events,
-        "max_payout": max((e["payout"] for e in events), default=None),
+        "total_payout": round(sum(e["payout"] for e in events), 2) if events else None,
         "access_status": access["status"] if access else None,
         "tracking_url": tracking_url,
         "analytics": {
