@@ -2,7 +2,6 @@
 only. The projection here is the security boundary: advertiser revenue,
 upstream payout, margin, and other publishers' data are never selected,
 so they can never leak (spec §52)."""
-import re
 import asyncio
 from collections import Counter
 from datetime import datetime
@@ -291,9 +290,6 @@ async def publisher_campaign_detail(campaign_id: str, user: CurrentUser = Depend
         "countries": cfg.get("countries") or [],
         "approval_mode": cfg.get("approval_mode") or "promote_immediately",
         "tracking_window_hours": cfg.get("tracking_window_hours"),
-        # Which of the publisher's P1–P10 slots DigiSanchaar uses for its own click id
-        # on this campaign (None when the carrier isn't a p-slot). Never the raw name.
-        "reserved_slot": (int(str(cfg.get("click_id_param"))[1:]) if re.fullmatch(r"[pP](10|[1-9])", str(cfg.get("click_id_param") or "")) else None),
         "events": events,
         "total_payout": round(sum(e["payout"] for e in events), 2) if events else None,
         "access_status": access["status"] if access else None,

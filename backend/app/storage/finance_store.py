@@ -145,7 +145,7 @@ async def manager_scope_totals(conn, manager_id: str) -> dict:
 
 # ------------------------------------------------------------- withdrawals ----
 
-async def request_withdrawal(publisher_id, manager_id, amount: Decimal, idempotency_key, request_id) -> dict:
+async def request_withdrawal(publisher_id, manager_id, amount: Decimal, idempotency_key, request_id, payout_details=None) -> dict:
     if amount <= 0:
         raise ValidationAppError("Withdrawal amount must be greater than zero")
     if amount < MIN_WITHDRAWAL:
@@ -161,7 +161,7 @@ async def request_withdrawal(publisher_id, manager_id, amount: Decimal, idempote
         {"op": "create", "table": WITHDRAWALS, "as": "w", "data": {
             "withdrawal_id": wid, "idempotency_key": idempotency_key, "publisher_id": publisher_id,
             "manager_id": manager_id, "amount": amount, "currency": "INR", "status": "requested",
-            "requested_at": now, "updated_at": now}},
+            "requested_at": now, "updated_at": now, "payout_details": payout_details}},
         {"op": "create", "table": LEDGER, "data": _ledger_doc(
             idempotency_key=f"withdrawal_hold:{wid}", transaction_type="withdrawal_hold", direction="debit",
             publisher_id=publisher_id, manager_id=manager_id, amount=amount, source="withdrawal_engine",
@@ -213,8 +213,15 @@ async def mark_under_review(withdrawal_id, reviewed_by):
     return await _atomic_transition(withdrawal_id, ["requested"], "under_review", reviewed_by=reviewed_by)
 
 
-async def mark_paid(withdrawal_id, paid_by, reference):
-    return await _atomic_transition(withdrawal_id, ["approved"], "paid", paid_by=paid_by, reference=reference)
+async def mark_paid(withdrawal_id, paid_by, reference, payment_details=None):
+    return await _atomic_transition(withdrawal_id, ["approved"], "paid", paid_by=paid_by, reference=reference,
+                                    payment_details=payment_details)
+
+
+async def set_invoice_name(withdrawal_id, name):
+    return await get_adapter().find_one_and_update(
+        WITHDRAWALS, {"withdrawal_id": withdrawal_id}, {"$set": {"invoice_name": name, "updated_at": _now()}},
+        return_after=True)
 
 
 async def _release(withdrawal_id: str, filters: dict, set_fields: dict, reference: str, actor_user_id: str | None):

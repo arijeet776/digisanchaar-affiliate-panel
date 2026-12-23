@@ -42,7 +42,7 @@ export function PublisherBrowsePage() {
         </div>
       </div>
       <ErrorBanner message={error} />
-      <div className="qx-filter-card">
+      <div className="qx-filter-card qx-campaign-filters">
         <div className="qx-search">
           <IconSearch width={18} height={18} />
           <input className="qx-input" placeholder="Search campaigns by name or ID…" value={f.search} onChange={(e) => set("search", e.target.value)} aria-label="Search campaigns" />

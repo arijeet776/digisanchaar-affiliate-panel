@@ -70,6 +70,9 @@ def sanitize_click_params(query_params) -> dict[str, str]:
     return clean
 
 
+_PUBLISHER_SLOTS = {f"p{i}" for i in range(1, 11)}
+
+
 def inject_query_param(url: str, name: str, value: str) -> str:
     """Set `name=value` on the URL's query, replacing any existing value (and
     any left-over `{macro}` placeholder) so the DigiSNR click id always lands
@@ -294,14 +297,14 @@ async def process_click(
 
     # 6. Click creation — one immutable DGSNR id, full parameter snapshot (§9/§10).
     params = sanitize_click_params(query_params)
-    # The parameter carrying OUR click id for this campaign is reserved: if a
-    # publisher also sends it, their value is dropped (never stored, never
-    # forwarded) so it cannot collide with or spoof the DigiSNR click id.
+    # The parameters carrying OUR click id to the advertiser. The publisher's own
+    # P1–P10 are always stored (their reports and postback need them), even when
+    # the advertiser URL uses the same name; any other colliding name is dropped.
     reserved = (config.get("click_id_param") or "").lower()
     extras = [str(n).lower() for n in (config.get("extra_click_id_params") or []) if n]
-    for name in [reserved, *extras]:
-        if name:
-            params.pop(name, None)
+    carriers = {n for n in [reserved, *extras] if n}
+    for name in carriers - _PUBLISHER_SLOTS:
+        params.pop(name, None)
     click_doc: dict = {
         "campaign_id": campaign_id,
         "campaign_code": campaign_code,
@@ -353,7 +356,8 @@ async def process_click(
         "ip": client_ips[0] if client_ips else None,
         "date_time": datetime.now(timezone.utc).isoformat(),
     }
-    macro_values.update(params)
+    # Publisher values never go to the advertiser under a click-id carrier name.
+    macro_values.update({k: v for k, v in params.items() if k not in carriers})
     redirect_url, _used = substitute_macros(destination, macro_values)
     if reserved:
         redirect_url = inject_query_param(redirect_url, reserved, click_id)

@@ -5,12 +5,14 @@ admin_financials.py endpoints instead, which take an explicit publisher_id
 and go through the same scope checks in financial_service.
 """
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 
 from app.core.enums import Role
 from app.core.logging_config import request_id_ctx
 from app.core.rbac import CurrentUser, require_role
 from app.schemas.financial import WithdrawalRequestBody
-from app.services import financial_service
+from app.services import financial_service, payout_service
+from app.api.v1.endpoints.withdrawal_view import serialize_withdrawal
 
 router = APIRouter()
 
@@ -57,7 +59,8 @@ async def wallet_ledger(
 @router.post("/withdrawals")
 async def request_withdrawal(body: WithdrawalRequestBody, user: CurrentUser = Depends(_publisher_only)):
     row = await financial_service.request_withdrawal(
-        user.role, user.user_id, body.amount, body.idempotency_key, request_id_ctx.get()
+        user.role, user.user_id, body.amount, body.idempotency_key, request_id_ctx.get(),
+        body.payout.model_dump(exclude_none=True),
     )
     return _serialize_withdrawal_public(row)
 
@@ -101,22 +104,13 @@ def _serialize_ledger(rows: list[dict]) -> list[dict]:
     ]
 
 
+@router.get("/withdrawals/{withdrawal_id}/invoice")
+async def my_invoice(withdrawal_id: str, user: CurrentUser = Depends(_publisher_only)):
+    raw, name, media = await financial_service.download_invoice(user.role, user.user_id, withdrawal_id)
+    return Response(raw, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
 def _serialize_withdrawal_public(w: dict) -> dict:
-    out = _serialize_withdrawal(w)
+    out = serialize_withdrawal(w, full=False)
     out.pop("manager_id", None)
     return out
-
-
-def _serialize_withdrawal(w: dict) -> dict:
-    return {
-        "withdrawal_id": w["withdrawal_id"],
-        "publisher_id": w["publisher_id"],
-        "manager_id": w.get("manager_id"),
-        "amount": str(w["amount"]),
-        "currency": w["currency"],
-        "status": w["status"],
-        "reference": w.get("reference"),
-        "rejection_reason": w.get("rejection_reason"),
-        "requested_at": w["requested_at"].isoformat() if hasattr(w["requested_at"], "isoformat") else w["requested_at"],
-        "updated_at": w["updated_at"].isoformat() if hasattr(w["updated_at"], "isoformat") else w["updated_at"],
-    }

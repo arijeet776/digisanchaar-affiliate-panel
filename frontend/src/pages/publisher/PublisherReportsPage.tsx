@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import { formatDateTime, formatLocation, formatPayout } from "../../api/format";
 import { AppShell } from "../../components/AppShell";
-import { EmptyState, ErrorBanner, Pagination, StatusBadge } from "../../components/Common";
+import { EmptyState, ErrorBanner, KpiCard, Pagination, StatusBadge } from "../../components/Common";
 import { IconSearch, IconLink, IconReports, IconFinancial } from "../../components/Icons";
 import { LineChart } from "../../components/LineChart";
 import { ReportsView } from "../../components/ReportsView";
@@ -25,6 +25,7 @@ const TABS: { key: Tab; label: string; subtitle: string }[] = [
 const P_COLS = Array.from({ length: 10 }, (_, i) => ({ key: `p${i + 1}`, label: `P${i + 1}` }));
 
 const PAGE_SIZE = 20;
+const rupees = (v: number) => `₹${v.toLocaleString("en-IN")}`;
 
 type PValues = { p1: string | null; p2: string | null; p3: string | null; p4: string | null; p5: string | null; p6: string | null; p7: string | null; p8: string | null; p9: string | null; p10: string | null };
 interface ConvEvent {
@@ -140,17 +141,6 @@ function EventReport({ events }: { events: EventSummaryRow[] | null }) {
   );
 }
 
-function StatCard({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
-  return (
-    <div className="qx-stat-card">
-      <div className="qx-stat-watermark">{icon}</div>
-      <div className="qx-stat-icon">{icon}</div>
-      <div className="qx-stat-label">{label}</div>
-      <div className="qx-stat-value">{children}</div>
-    </div>
-  );
-}
-
 function PrevNext({ page, hasMore, onChange }: { page: number; hasMore: boolean; onChange: (p: number) => void }) {
   return (
     <div className="qx-pagination">
@@ -257,16 +247,16 @@ export function PublisherReportsPage() {
       <ErrorBanner message={error} />
 
       {tab === "conversion" && kpi && (
-        <div className="qx-stat-grid qx-stat-grid-hiq qx-stat-blocks" style={{ marginBottom: 14 }}>
-          <StatCard icon={<IconReports width={22} height={22} />} label="Total Conversions">{kpi.conversions}</StatCard>
-          <StatCard icon={<IconFinancial width={22} height={22} />} label="Confirmed Earnings">₹{kpi.earnings.toLocaleString("en-IN")}</StatCard>
-          <StatCard icon={<IconFinancial width={22} height={22} />} label="Awaiting Company Report">₹{kpi.pending.toLocaleString("en-IN")}</StatCard>
+        <div className="qx-kpi-grid">
+          <KpiCard icon={IconReports} label="Total Conversions" metric={{ available: true, value: kpi.conversions, reason: null }} />
+          <KpiCard icon={IconFinancial} label="Confirmed Earnings" metric={{ available: true, value: kpi.earnings, reason: null }} format={rupees} />
+          <KpiCard icon={IconFinancial} label="Awaiting Company Report" metric={{ available: true, value: kpi.pending, reason: null }} format={rupees} />
         </div>
       )}
       {tab === "clicks" && kpi && (
-        <div className="qx-stat-grid qx-stat-grid-hiq qx-stat-blocks" style={{ marginBottom: 14 }}>
-          <StatCard icon={<IconLink width={22} height={22} />} label="Total Clicks">{kpi.clicks}</StatCard>
-          <StatCard icon={<IconLink width={22} height={22} />} label="Conversion Rate">{kpi.clicks ? ((kpi.conversions / kpi.clicks) * 100).toFixed(2) : "0.00"}%</StatCard>
+        <div className="qx-kpi-grid">
+          <KpiCard icon={IconLink} label="Total Clicks" metric={{ available: true, value: kpi.clicks, reason: null }} />
+          <KpiCard icon={IconLink} label="Conversion Rate" metric={{ available: true, value: kpi.clicks ? (kpi.conversions / kpi.clicks) * 100 : 0, reason: null }} format={(v) => `${v.toFixed(2)}%`} />
         </div>
       )}
 
@@ -291,20 +281,25 @@ export function PublisherReportsPage() {
                 </div>
               ) },
               { key: "click", label: "Click ID", render: (r) => <span className="qx-code-pill">{r.digisnr_click_id}</span> },
-              { key: "campaign", label: "Campaign", render: (r) => campName(r.campaign_id, r.campaign_name) },
-              { key: "location", label: "Location", render: (r) => formatLocation(r.city, r.state, r.country) },
-              { key: "ip", label: "IP", render: (r) => r.ip ?? "" },
+              { key: "campaign", label: "Campaign", render: (r) => (
+                <div>
+                  <div className="qx-rep-main">{campName(r.campaign_id, r.campaign_name)}</div>
+                  <div className="qx-date-time">ID: {r.campaign_id}</div>
+                </div>
+              ) },
+              { key: "location", label: "Location", render: (r) => formatLocation(r.city, r.state, r.country) || "—" },
+              { key: "ip", label: "IP", render: (r) => <span className="qx-rep-ip">{r.ip ?? "—"}</span> },
               { key: "event", label: "Event/Goal", render: (r) => (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                <div className="qx-event-stack">
                   {r.events.map((e) => (
                     <span key={e.conversion_id} className="qx-tag ok" data-testid="conv-event">
-                      {e.event ?? "Unspecified"} · {formatPayout(e.payout, e.currency)}
+                      {e.event ?? "Unspecified"}: {formatPayout(e.payout, e.currency).replace(" INR", "")}
                     </span>
                   ))}
                 </div>
               ) },
               { key: "status", label: "Status", render: (r) => (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                <div className="qx-event-stack">
                   {r.events.map((e) => <StatusBadge key={e.conversion_id} status={e.approval_status} />)}
                 </div>
               ) },
@@ -324,6 +319,7 @@ export function PublisherReportsPage() {
             { key: "date", label: "Date" }, { key: "click", label: "Click ID" }, { key: "campaign", label: "Campaign" },
             { key: "location", label: "Location" }, { key: "ip", label: "IP" }, ...P_COLS]} />
           <RowTable<Click>
+            className="qx-hiq-report"
             rows={clicks ?? []} loading={clicks === null} empty="No clicks yet."
             keyField="digisnr_click_id"
             cols={([
@@ -351,31 +347,11 @@ export function PublisherReportsPage() {
           {monthStats && (
             <>
               <div className="qx-section-title" style={{ marginBottom: 10 }}>Monthly Performance — {monthStats.month_label}</div>
-              <div className="qx-stat-grid qx-stat-grid-hiq qx-stat-blocks" style={{ marginBottom: 14 }}>
-                <div className="qx-stat-card">
-                  <div className="qx-stat-watermark"><IconLink width={22} height={22} /></div>
-                  <div className="qx-stat-icon"><IconLink width={22} height={22} /></div>
-                  <div className="qx-stat-label">{monthStats.month_label} Clicks</div>
-                  <div className="qx-stat-value">{monthStats.clicks.toLocaleString("en-US")}</div>
-                </div>
-                <div className="qx-stat-card">
-                  <div className="qx-stat-watermark"><IconReports width={22} height={22} /></div>
-                  <div className="qx-stat-icon"><IconReports width={22} height={22} /></div>
-                  <div className="qx-stat-label">{monthStats.month_label} Conversions</div>
-                  <div className="qx-stat-value">{monthStats.conversions.toLocaleString("en-US")}</div>
-                </div>
-                <div className="qx-stat-card">
-                  <div className="qx-stat-watermark"><IconFinancial width={22} height={22} /></div>
-                  <div className="qx-stat-icon"><IconFinancial width={22} height={22} /></div>
-                  <div className="qx-stat-label">{monthStats.month_label} Earnings</div>
-                  <div className="qx-stat-value">₹{monthStats.earnings.toLocaleString("en-IN")}</div>
-                </div>
-                <div className="qx-stat-card">
-                  <div className="qx-stat-watermark"><IconFinancial width={22} height={22} /></div>
-                  <div className="qx-stat-icon"><IconFinancial width={22} height={22} /></div>
-                  <div className="qx-stat-label">Pending Approval</div>
-                  <div className="qx-stat-value">₹{monthStats.pending.toLocaleString("en-IN")}</div>
-                </div>
+              <div className="qx-kpi-grid">
+                <KpiCard icon={IconLink} label={`${monthStats.month_label} Clicks`} metric={{ available: true, value: monthStats.clicks, reason: null }} />
+                <KpiCard icon={IconReports} label={`${monthStats.month_label} Conversions`} metric={{ available: true, value: monthStats.conversions, reason: null }} />
+                <KpiCard icon={IconFinancial} label={`${monthStats.month_label} Earnings`} metric={{ available: true, value: monthStats.earnings, reason: null }} format={rupees} />
+                <KpiCard icon={IconFinancial} label="Pending Approval" metric={{ available: true, value: monthStats.pending, reason: null }} format={rupees} />
               </div>
               {monthStats.daily.length > 0 && (
                 <div className="qx-card" style={{ marginBottom: 18 }}>

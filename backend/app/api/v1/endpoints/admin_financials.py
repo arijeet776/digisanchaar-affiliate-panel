@@ -5,11 +5,13 @@ checks — a Manager cannot widen their own access by calling these instead
 of the publisher-facing wallet.py endpoints.
 """
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import Response
 
-from app.api.v1.endpoints.wallet import _serialize_ledger, _serialize_withdrawal
+from app.api.v1.endpoints.wallet import _serialize_ledger
+from app.api.v1.endpoints.withdrawal_view import serialize_withdrawal
 from app.core.enums import Role
 from app.core.rbac import CurrentUser, require_role
-from app.schemas.financial import AdjustmentBody, MarkPaidBody, RejectWithdrawalBody, ReverseEarningBody
+from app.schemas.financial import AdjustmentBody, InvoiceUploadBody, MarkPaidBody, RejectWithdrawalBody, ReverseEarningBody
 from app.services import financial_service
 
 router = APIRouter()
@@ -53,31 +55,44 @@ async def list_withdrawals(
     user: CurrentUser = Depends(_admin_or_manager),
 ):
     items, total = await financial_service.list_withdrawals(user.role, user.user_id, publisher_id, status, page, page_size)
-    return {"items": [_serialize_withdrawal(w) for w in items], "total": total, "page": page, "page_size": page_size}
+    return {"items": [serialize_withdrawal(w, full=user.role == Role.SUPER_ADMIN) for w in items], "total": total, "page": page, "page_size": page_size}
 
 
 @router.get("/withdrawals/{withdrawal_id}")
 async def get_withdrawal(withdrawal_id: str, user: CurrentUser = Depends(_admin_or_manager)):
     row = await financial_service.get_withdrawal(user.role, user.user_id, withdrawal_id)
-    return _serialize_withdrawal(row)
+    return serialize_withdrawal(row, full=user.role == Role.SUPER_ADMIN)
 
 
 @router.post("/withdrawals/{withdrawal_id}/approve")
 async def approve_withdrawal(withdrawal_id: str, user: CurrentUser = Depends(_admin_or_manager)):
     row = await financial_service.approve_withdrawal(user.role, user.user_id, withdrawal_id)
-    return _serialize_withdrawal(row)
+    return serialize_withdrawal(row, full=user.role == Role.SUPER_ADMIN)
 
 
 @router.post("/withdrawals/{withdrawal_id}/reject")
 async def reject_withdrawal(withdrawal_id: str, body: RejectWithdrawalBody, user: CurrentUser = Depends(_admin_or_manager)):
     row = await financial_service.reject_withdrawal(user.role, user.user_id, withdrawal_id, body.reason)
-    return _serialize_withdrawal(row)
+    return serialize_withdrawal(row, full=user.role == Role.SUPER_ADMIN)
 
 
 @router.post("/withdrawals/{withdrawal_id}/mark-paid")
 async def mark_withdrawal_paid(withdrawal_id: str, body: MarkPaidBody, user: CurrentUser = Depends(_admin_only)):
-    row = await financial_service.mark_withdrawal_paid(user.role, user.user_id, withdrawal_id, body.reference)
-    return _serialize_withdrawal(row)
+    row = await financial_service.mark_withdrawal_paid(
+        user.role, user.user_id, withdrawal_id, body.reference, body.model_dump(mode="json", exclude={"reference"}, exclude_none=True))
+    return serialize_withdrawal(row, full=user.role == Role.SUPER_ADMIN)
+
+
+@router.post("/withdrawals/{withdrawal_id}/invoice")
+async def upload_invoice(withdrawal_id: str, body: InvoiceUploadBody, user: CurrentUser = Depends(_admin_only)):
+    row = await financial_service.upload_invoice(user.role, user.user_id, withdrawal_id, body.filename, body.data_base64)
+    return serialize_withdrawal(row, full=True)
+
+
+@router.get("/withdrawals/{withdrawal_id}/invoice")
+async def get_invoice(withdrawal_id: str, user: CurrentUser = Depends(_admin_or_manager)):
+    raw, name, media = await financial_service.download_invoice(user.role, user.user_id, withdrawal_id)
+    return Response(raw, media_type=media, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.post("/adjustments")

@@ -14,6 +14,7 @@ atomic-transition pattern used throughout this project (Part 2's
 onboarding approvals, Part 3's campaign lifecycle) — only one concurrent
 call can ever match and transition a given row.
 """
+import json
 import logging
 import secrets
 from datetime import datetime, timezone
@@ -41,11 +42,13 @@ async def request_withdrawal(
     amount: Decimal,
     idempotency_key: str | None,
     request_id: str | None,
+    payout_details: dict | None = None,
 ) -> dict:
     if runtime.uses_adapter():
         from app.storage import finance_store
 
-        return await finance_store.request_withdrawal(publisher_id, manager_id, amount, idempotency_key, request_id)
+        return await finance_store.request_withdrawal(
+            publisher_id, manager_id, amount, idempotency_key, request_id, payout_details)
     if amount <= 0:
         raise ValidationAppError("Withdrawal amount must be greater than zero")
     if amount < MIN_WITHDRAWAL:
@@ -78,11 +81,12 @@ async def request_withdrawal(
                     """
                     INSERT INTO withdrawals (
                         withdrawal_id, idempotency_key, publisher_id, manager_id,
-                        amount, currency, status, requested_at, updated_at
-                    ) VALUES ($1,$2,$3,$4,$5,'INR','requested',$6,$6)
+                        amount, currency, status, requested_at, updated_at, payout_details
+                    ) VALUES ($1,$2,$3,$4,$5,'INR','requested',$6,$6,$7::jsonb)
                     RETURNING *
                     """,
                     withdrawal_id, idempotency_key, publisher_id, manager_id, amount, now,
+                    json.dumps(payout_details) if payout_details else None,
                 )
 
                 await ledger_repository.insert_entry(
@@ -197,8 +201,27 @@ async def mark_under_review(withdrawal_id: str, reviewed_by: str) -> dict | None
     return await _atomic_transition(withdrawal_id, ["requested"], "under_review", reviewed_by=reviewed_by)
 
 
-async def mark_paid(withdrawal_id: str, paid_by: str, reference: str | None) -> dict | None:
-    return await _atomic_transition(withdrawal_id, ["approved"], "paid", paid_by=paid_by, reference=reference)
+async def mark_paid(withdrawal_id: str, paid_by: str, reference: str | None, payment_details: dict | None = None) -> dict | None:
+    value = payment_details if runtime.uses_adapter() else (json.dumps(payment_details) if payment_details else None)
+    return await _atomic_transition(withdrawal_id, ["approved"], "paid", paid_by=paid_by, reference=reference,
+                                    payment_details=value)
+
+
+async def set_invoice_name(withdrawal_id: str, name: str) -> dict | None:
+    if runtime.uses_adapter():
+        from app.storage import finance_store
+
+        return await finance_store.set_invoice_name(withdrawal_id, name)
+    pool = get_pool()
+    try:
+        async with pool.acquire() as conn:
+            row = await conn.fetchrow(
+                "UPDATE withdrawals SET invoice_name = $2, updated_at = $3 WHERE withdrawal_id = $1 RETURNING *",
+                withdrawal_id, name, datetime.now(timezone.utc),
+            )
+        return dict(row) if row else None
+    except asyncpg.PostgresError as exc:
+        raise ServiceUnavailableError("Withdrawal store unavailable") from exc
 
 
 async def reject(withdrawal_id: str, reviewed_by: str, reason: str) -> dict | None:

@@ -17,11 +17,13 @@ export function KpiCard({
   metric,
   format,
   icon: Icon,
+  hint,
 }: {
   label: string;
   metric: Metric;
   format?: (v: number) => string;
   icon?: ComponentType<SVGProps<SVGSVGElement>>;
+  hint?: ReactNode;
 }) {
   return (
     <div className="qx-kpi-card" data-testid={`kpi-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
@@ -39,6 +41,7 @@ export function KpiCard({
       ) : (
         <div className="qx-kpi-value unavailable">—</div>
       )}
+      {hint && <div className="qx-kpi-sub">{hint}</div>}
     </div>
   );
 }

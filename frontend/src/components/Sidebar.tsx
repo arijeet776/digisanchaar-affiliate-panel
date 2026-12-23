@@ -36,6 +36,7 @@ const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
       { to: "/detailed-reports", label: "Detailed Reports", icon: IconReports },
       { to: "/click-report", label: "Click Report", icon: IconReports },
       { to: "/offline-report", label: "Offline Report", icon: IconAudit },
+      { to: "/withdrawals", label: "Withdrawals", icon: IconFinancial },
       { to: "/financials", label: "Financials", icon: IconFinancial },
       { to: "/integrations", label: "Integrations", icon: IconIntegrations },
     ],

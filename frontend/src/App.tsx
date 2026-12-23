@@ -18,6 +18,7 @@ import { TrackingLinksPage } from "./pages/TrackingLinksPage";
 import { ReportsPage } from "./pages/ReportsPage";
 import { DetailedReportsPage, ManagerDetailedReportsPage } from "./pages/DetailedReportsPage";
 import { FinancialsPage } from "./pages/FinancialsPage";
+import { WithdrawalsPage } from "./pages/WithdrawalsPage";
 import { SecurityOpsPage } from "./pages/SecurityOpsPage";
 import { AccessRequestsPage } from "./pages/AccessRequestsPage";
 import { ConversionReviewPage } from "./pages/ConversionReviewPage";
@@ -93,6 +94,7 @@ export default function App() {
           <Route path="/tracking-links" element={<Protected roles={SUPER_ADMIN}><TrackingLinksPage /></Protected>} />
           <Route path="/reports" element={<Protected roles={SUPER_ADMIN}><ReportsPage /></Protected>} />
           <Route path="/detailed-reports" element={<Protected roles={SUPER_ADMIN}><DetailedReportsPage /></Protected>} />
+          <Route path="/withdrawals" element={<Protected roles={SUPER_ADMIN}><WithdrawalsPage /></Protected>} />
           <Route path="/financials" element={<Protected roles={SUPER_ADMIN}><FinancialsPage /></Protected>} />
           <Route path="/access-requests" element={<Protected roles={SUPER_ADMIN}><AccessRequestsPage /></Protected>} />
           <Route path="/conversion-review" element={<Protected roles={SUPER_ADMIN}><ConversionReviewPage /></Protected>} />

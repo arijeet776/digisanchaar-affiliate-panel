@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type InputHTMLAttributes } from "react";
 import { AppShell } from "../../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../../components/Common";
 import { api, ApiError } from "../../api/client";
+import { formatPayoutTarget, type PayoutDetails, type Withdrawal } from "../../api/withdrawals";
+import { WithdrawalDetails } from "../../components/WithdrawalDetails";
 import { useAutoRefresh } from "../../lib/useAutoRefresh";
 
 interface WalletSummary {
@@ -24,15 +26,6 @@ interface LedgerEntry {
   created_at: string;
 }
 
-interface Withdrawal {
-  withdrawal_id: string;
-  amount: string;
-  status: string;
-  reference: string | null;
-  rejection_reason: string | null;
-  requested_at: string;
-}
-
 const PAGE_SIZE = 20;
 const MIN_WITHDRAWAL = 100;
 
@@ -44,6 +37,7 @@ export function PublisherWalletPage() {
   const [page, setPage] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const [requestOpen, setRequestOpen] = useState(false);
+  const [view, setView] = useState<Withdrawal | null>(null);
 
   function load() {
     api.get<WalletSummary>("/wallet/summary").then((r) => setWallet(r.data)).catch((e) => setError(e instanceof ApiError ? e.message : "Failed to load wallet"));
@@ -139,7 +133,7 @@ export function PublisherWalletPage() {
       ) : (
         <div className="qx-table-wrap">
           <table className="qx-table">
-            <thead><tr><th>Amount</th><th>Status</th><th>Requested</th><th>Reference / Reason</th><th></th></tr></thead>
+            <thead><tr><th>Amount</th><th>Status</th><th>Requested</th><th>UTR / Reason</th><th></th></tr></thead>
             <tbody>
               {withdrawals.map((w) => (
                 <tr key={w.withdrawal_id}>
@@ -148,6 +142,7 @@ export function PublisherWalletPage() {
                   <td>{new Date(w.requested_at).toLocaleString()}</td>
                   <td>{w.status === "rejected" ? w.rejection_reason : w.reference ?? "—"}</td>
                   <td>
+                    <button className="qx-btn qx-btn-sm" onClick={() => setView(w)} style={{ marginRight: 6 }}>View</button>
                     {w.status === "requested" && (
                       <button className="qx-btn qx-btn-sm" onClick={() => cancel(w.withdrawal_id)}>Cancel</button>
                     )}
@@ -160,9 +155,13 @@ export function PublisherWalletPage() {
       )}
       <Pagination page={page} pageSize={PAGE_SIZE} total={wdTotal} onChange={setPage} />
 
+      {view && (
+        <WithdrawalDetails withdrawal={view} invoicePath={`/wallet/withdrawals/${view.withdrawal_id}/invoice`} onClose={() => setView(null)} />
+      )}
       {requestOpen && wallet && (
         <RequestWithdrawalModal
           maxAmount={parseFloat(wallet.available_balance)}
+          saved={withdrawals.find((w) => w.payout)?.payout ?? null}
           onClose={() => setRequestOpen(false)}
           onSuccess={() => { setRequestOpen(false); load(); }}
         />
@@ -171,16 +170,36 @@ export function PublisherWalletPage() {
   );
 }
 
-function RequestWithdrawalModal({ maxAmount, onClose, onSuccess }: { maxAmount: number; onClose: () => void; onSuccess: () => void }) {
+function RequestWithdrawalModal({ maxAmount, saved, onClose, onSuccess }: {
+  maxAmount: number; saved: PayoutDetails | null; onClose: () => void; onSuccess: () => void;
+}) {
   const [amount, setAmount] = useState(String(Math.min(maxAmount, MIN_WITHDRAWAL)));
+  const [method, setMethod] = useState<"upi" | "bank">(saved?.method ?? "upi");
+  const [holder, setHolder] = useState(saved?.holder_name ?? "");
+  // Saved account numbers / UPI IDs come back masked, so they are typed again each time.
+  const [upi, setUpi] = useState("");
+  const [account, setAccount] = useState("");
+  const [confirmAccount, setConfirmAccount] = useState("");
+  const [ifsc, setIfsc] = useState(saved?.ifsc ?? "");
+  const [bank, setBank] = useState(saved?.bank_name ?? "");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const value = parseFloat(amount);
+  const upiOk = /^[A-Za-z0-9._-]{2,256}@[A-Za-z][A-Za-z0-9.-]{1,63}$/.test(upi.trim());
+  const accountOk = /^[0-9]{9,18}$/.test(account);
+  const ifscOk = /^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc);
+  const valid = !isNaN(value) && value >= MIN_WITHDRAWAL && value <= maxAmount && holder.trim().length >= 2 &&
+    (method === "upi" ? upiOk : accountOk && account === confirmAccount && ifscOk && bank.trim().length >= 2);
 
   async function submit() {
     setSubmitting(true);
     setError(null);
     try {
-      await api.post("/wallet/withdrawals", { amount: parseFloat(amount), idempotency_key: crypto.randomUUID() });
+      const payout: PayoutDetails = method === "upi"
+        ? { method, holder_name: holder.trim(), upi_id: upi.trim() }
+        : { method, holder_name: holder.trim(), account_number: account, ifsc, bank_name: bank.trim() };
+      await api.post("/wallet/withdrawals", { amount: value, idempotency_key: crypto.randomUUID(), payout });
       onSuccess();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Request failed");
@@ -189,16 +208,35 @@ function RequestWithdrawalModal({ maxAmount, onClose, onSuccess }: { maxAmount: 
     }
   }
 
-  const value = parseFloat(amount);
-  const valid = !isNaN(value) && value >= MIN_WITHDRAWAL && value <= maxAmount;
+  const field = (id: string, label: string, v: string, set: (s: string) => void, extra: InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <div className="qx-field">
+      <label htmlFor={id}>{label}</label>
+      <input id={id} className="qx-input" value={v} onChange={(e) => set(e.target.value)} autoComplete="off" {...extra} />
+    </div>
+  );
 
   return (
     <Modal title="Request Withdrawal" onClose={onClose}>
       <ErrorBanner message={error} />
-      <div className="qx-field">
-        <label htmlFor="wd-amount">Amount (₹{MIN_WITHDRAWAL} minimum, ₹{maxAmount.toFixed(2)} available)</label>
-        <input id="wd-amount" className="qx-input" type="number" min={MIN_WITHDRAWAL} max={maxAmount} value={amount} onChange={(e) => setAmount(e.target.value)} />
+      {field("wd-amount", `Amount (₹${MIN_WITHDRAWAL} minimum, ₹${maxAmount.toFixed(2)} available)`, amount, setAmount,
+        { type: "number", min: MIN_WITHDRAWAL, max: maxAmount })}
+      <div className="qx-range-pills" style={{ marginBottom: 12 }}>
+        <button type="button" className={method === "upi" ? "active" : ""} onClick={() => setMethod("upi")}>UPI</button>
+        <button type="button" className={method === "bank" ? "active" : ""} onClick={() => setMethod("bank")}>Bank account</button>
       </div>
+      {saved && <div className="qx-hint" style={{ marginBottom: 10 }}>Last used: {formatPayoutTarget(saved)}</div>}
+      {field("wd-holder", "Account holder name", holder, setHolder, { maxLength: 80 })}
+      {method === "upi" ? (
+        field("wd-upi", "UPI ID", upi, setUpi, { placeholder: "name@bank" })
+      ) : (
+        <>
+          {field("wd-account", "Account number", account, (s) => setAccount(s.replace(/\D/g, "")), { inputMode: "numeric", maxLength: 18 })}
+          {field("wd-account2", "Confirm account number", confirmAccount, (s) => setConfirmAccount(s.replace(/\D/g, "")), { inputMode: "numeric", maxLength: 18 })}
+          {confirmAccount && account !== confirmAccount && <div className="qx-hint" style={{ marginBottom: 10 }}>Account numbers do not match.</div>}
+          {field("wd-ifsc", "IFSC code", ifsc, (s) => setIfsc(s.toUpperCase()), { maxLength: 11, placeholder: "SBIN0001234" })}
+          {field("wd-bank", "Bank name", bank, setBank, { maxLength: 80 })}
+        </>
+      )}
       <button className="qx-btn qx-btn-primary" disabled={!valid || submitting} onClick={submit}>
         {submitting ? "Submitting…" : "Submit Request"}
       </button>

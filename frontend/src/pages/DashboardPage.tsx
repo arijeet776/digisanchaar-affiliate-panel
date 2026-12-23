@@ -1,9 +1,9 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
 import { useAutoRefresh } from "../lib/useAutoRefresh";
-import { ErrorBanner, LoadingState } from "../components/Common";
+import { ErrorBanner, KpiCard, LoadingState } from "../components/Common";
 import {
   IconCampaign, IconFinancial, IconLink, IconManager, IconReports, IconUsers,
 } from "../components/Icons";
@@ -18,21 +18,6 @@ interface DashboardData {
   kpis: Record<string, Metric>;
   pending_approvals: { managers: number; publishers: number };
 }
-
-function StatCard({ icon, label, value, hint, format }: { icon: ReactNode; label: string; value: number | null; hint?: ReactNode; format?: (v: number) => string }) {
-  const display = value === null ? "—" : format ? format(value) : value.toLocaleString("en-US");
-  return (
-    <div className="qx-stat-card">
-      <div className="qx-stat-watermark">{icon}</div>
-      <div className="qx-stat-icon">{icon}</div>
-      <div className="qx-stat-label">{label}</div>
-      <div className="qx-stat-value">{display}</div>
-      {hint && <div className="qx-stat-hint">{hint}</div>}
-    </div>
-  );
-}
-
-const inr = (v: number) => `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 
 export function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -61,44 +46,33 @@ export function DashboardPage() {
 
       {data && (
         <>
-          <div className="qx-section-title" style={{ marginBottom: 10 }}>Network Stats</div>
-          <div className="qx-stat-grid qx-stat-grid-hiq" style={{ marginBottom: 20 }}>
-            <StatCard icon={<IconManager width={22} height={22} />} label="Total Managers" value={data.kpis.total_managers?.value ?? null} />
-            <StatCard icon={<IconManager width={22} height={22} />} label="Active Managers" value={data.kpis.active_managers?.value ?? null} />
-            <StatCard icon={<IconUsers width={22} height={22} />} label="Total Publishers" value={data.kpis.total_publishers?.value ?? null} />
-            <StatCard icon={<IconUsers width={22} height={22} />} label="Active Publishers" value={data.kpis.active_publishers?.value ?? null} />
-            <StatCard icon={<IconCampaign width={22} height={22} />} label="Active Campaigns" value={data.kpis.active_campaigns?.value ?? null} />
-            <StatCard icon={<IconCampaign width={22} height={22} />} label="Total Campaigns" value={data.kpis.total_campaigns?.value ?? null} />
-            <StatCard icon={<IconLink width={22} height={22} />} label="Total Clicks" value={data.kpis.total_clicks?.value ?? null} />
-            <StatCard icon={<IconReports width={22} height={22} />} label="Successful Events" value={data.kpis.successful_events?.value ?? null} />
+          <div className="qx-kpi-grid">
+            <KpiCard label="Total Managers" metric={data.kpis.total_managers} icon={IconManager} />
+            <KpiCard label="Active Managers" metric={data.kpis.active_managers} icon={IconManager} />
+            <KpiCard label="Total Publishers" metric={data.kpis.total_publishers} icon={IconUsers} />
+            <KpiCard label="Active Publishers" metric={data.kpis.active_publishers} icon={IconUsers} />
+            <KpiCard label="Active Campaigns" metric={data.kpis.active_campaigns} icon={IconCampaign} />
+            <KpiCard label="Total Campaigns" metric={data.kpis.total_campaigns} icon={IconCampaign} />
+            <KpiCard label="Total Clicks" metric={data.kpis.total_clicks} icon={IconLink} />
+            <KpiCard label="Successful Events" metric={data.kpis.successful_events} icon={IconReports} />
+            <KpiCard label="Network Revenue" metric={data.kpis.network_revenue} format={(v) => `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}`} icon={IconFinancial} />
+            <KpiCard label="Publisher Payout" metric={data.kpis.publisher_payout} format={(v) => `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}`} icon={IconFinancial} />
+            <KpiCard label="Network Margin" metric={data.kpis.network_margin} format={(v) => `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 2 })}`} icon={IconFinancial} />
           </div>
 
-          <div className="qx-section-title" style={{ marginBottom: 10 }}>Financials</div>
-          <div className="qx-stat-grid qx-stat-grid-hiq" style={{ marginBottom: 20 }}>
-            <StatCard icon={<IconFinancial width={22} height={22} />} label="Network Revenue" value={data.kpis.network_revenue?.value ?? null} format={inr} />
-            <StatCard icon={<IconFinancial width={22} height={22} />} label="Publisher Payout" value={data.kpis.publisher_payout?.value ?? null} format={inr} />
-            <StatCard icon={<IconFinancial width={22} height={22} />} label="Network Margin" value={data.kpis.network_margin?.value ?? null} format={inr} />
-          </div>
-
-          <div className="qx-section-title" style={{ marginBottom: 10 }}>Pending Approvals</div>
-          <div className="qx-stat-grid" style={{ marginBottom: 20 }}>
-            <Link to="/managers?status=pending" className="qx-stat-card" style={{ textDecoration: "none" }}>
-              <div className="qx-stat-watermark"><IconManager width={22} height={22} /></div>
-              <div className="qx-stat-icon"><IconManager width={22} height={22} /></div>
-              <div className="qx-stat-label">Manager Applications</div>
-              <div className="qx-stat-value">{data.pending_approvals.managers}</div>
-              {data.pending_approvals.managers > 0 && <div className="qx-stat-hint" style={{ color: "var(--accent)" }}>Review now →</div>}
+          <div className="qx-section-title">Pending approvals</div>
+          <div className="qx-row">
+            <Link to="/managers?status=pending" className="qx-card" style={{ display: "block", textDecoration: "none" }}>
+              <div className="qx-kpi-label">Manager applications</div>
+              <div className="qx-kpi-value">{data.pending_approvals.managers}</div>
             </Link>
-            <Link to="/publishers?status=pending" className="qx-stat-card" style={{ textDecoration: "none" }}>
-              <div className="qx-stat-watermark"><IconUsers width={22} height={22} /></div>
-              <div className="qx-stat-icon"><IconUsers width={22} height={22} /></div>
-              <div className="qx-stat-label">Publisher Applications</div>
-              <div className="qx-stat-value">{data.pending_approvals.publishers}</div>
-              {data.pending_approvals.publishers > 0 && <div className="qx-stat-hint" style={{ color: "var(--accent)" }}>Review now →</div>}
+            <Link to="/publishers?status=pending" className="qx-card" style={{ display: "block", textDecoration: "none" }}>
+              <div className="qx-kpi-label">Publisher applications</div>
+              <div className="qx-kpi-value">{data.pending_approvals.publishers}</div>
             </Link>
           </div>
 
-          <div className="qx-section-title" style={{ marginBottom: 10 }}>Quick Actions</div>
+          <div className="qx-section-title">Quick actions</div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             <Link to="/managers" className="qx-btn">Add Manager</Link>
             <Link to="/publishers" className="qx-btn">Review Publishers</Link>

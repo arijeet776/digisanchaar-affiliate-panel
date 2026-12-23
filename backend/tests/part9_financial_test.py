@@ -28,6 +28,8 @@ def check(name, condition, detail=""):
     return condition
 
 
+PAYOUT = {"method": "upi", "holder_name": "Test Publisher", "upi_id": "test@upi"}
+
 async def main():
     postgres_dsn = os.environ.get("POSTGRES_DSN")
     if not postgres_dsn or "localhost" not in postgres_dsn and "127.0.0.1" not in postgres_dsn:
@@ -161,19 +163,19 @@ async def main():
         # =========================================================
         # E. WITHDRAWAL SAFETY (spec §12, §18: 6-9)
         # =========================================================
-        neg_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": -50})
+        neg_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": -50})
         check("Negative withdrawal rejected", neg_wd.status_code == 422)
 
-        zero_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": 0})
+        zero_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": 0})
         check("Zero withdrawal rejected", zero_wd.status_code == 422)
 
-        below_min_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": 50})
+        below_min_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": 50})
         check("Below-minimum (₹100) withdrawal rejected", below_min_wd.status_code == 422, below_min_wd.text)
 
-        above_balance_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": 10000})
+        above_balance_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": 10000})
         check("Above-available-balance withdrawal rejected", above_balance_wd.status_code == 422, above_balance_wd.text)
 
-        good_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": 100, "idempotency_key": "idem-1"})
+        good_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": 100, "idempotency_key": "idem-1"})
         check("Valid ₹100 withdrawal succeeds", good_wd.status_code == 200, good_wd.text)
         wd_id = good_wd.json()["withdrawal_id"]
         check("Withdrawal starts in 'requested' status", good_wd.json()["status"] == "requested")
@@ -181,10 +183,10 @@ async def main():
         wallet_after_hold = await client.get("/api/v1/wallet/summary", headers=pub1)
         check("Balance reduced by held withdrawal amount (150 - 100 = 50)", wallet_after_hold.json()["available_balance"] == "50.00", wallet_after_hold.json())
 
-        dup_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": 100, "idempotency_key": "idem-1"})
+        dup_wd = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": 100, "idempotency_key": "idem-1"})
         check("Same idempotency_key returns the SAME withdrawal, not a duplicate", dup_wd.json()["withdrawal_id"] == wd_id)
 
-        second_wd_attempt = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": 100})
+        second_wd_attempt = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": 100})
         check("Cannot request a second withdrawal exceeding the now-reduced balance", second_wd_attempt.status_code == 422)
 
         # =========================================================
@@ -208,7 +210,7 @@ async def main():
         sa_mark_paid = await client.post(f"/api/v1/admin/financials/withdrawals/{wd_id}/mark-paid", headers=sa, json={"reference": "UTR123456"})
         check("Super Admin marks paid", sa_mark_paid.status_code == 200 and sa_mark_paid.json()["status"] == "paid", sa_mark_paid.text)
 
-        dup_paid = await client.post(f"/api/v1/admin/financials/withdrawals/{wd_id}/mark-paid", headers=sa, json={})
+        dup_paid = await client.post(f"/api/v1/admin/financials/withdrawals/{wd_id}/mark-paid", headers=sa, json={"reference": "UTR999999"})
         check("Duplicate payment rejected (already paid)", dup_paid.status_code == 422)
 
         # =========================================================
@@ -220,7 +222,7 @@ async def main():
             conversion_id="CONV0003", publisher_id=pub1_pid, manager_id=mgrA_profile["manager_id"],
             campaign_id="CAMP0001", payout=500.0, request_id="req-3",
         )
-        wd2 = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": 150})
+        wd2 = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": 150})
         # balance was 50+500=550, now 550-150=400 held
         wd2_id = wd2.json()["withdrawal_id"]
         reject_no_reason = await client.post(f"/api/v1/admin/financials/withdrawals/{wd2_id}/reject", headers=mgrA, json={"reason": "  "})
@@ -235,7 +237,7 @@ async def main():
         # =========================================================
         # H. CANCELLATION (owner-only, only while 'requested')
         # =========================================================
-        wd3 = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": 120})
+        wd3 = await client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": 120})
         wd3_id = wd3.json()["withdrawal_id"]
         pub2_cancel_attempt = await client.post(f"/api/v1/wallet/withdrawals/{wd3_id}/cancel", headers=pub2)
         check("Publisher 2 cannot cancel Publisher 1's withdrawal", pub2_cancel_attempt.status_code == 422)
@@ -250,8 +252,8 @@ async def main():
         check("Balance available for race test", avail >= 100, avail)
 
         results_race = await asyncio.gather(
-            client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": avail}),
-            client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"amount": avail}),
+            client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": avail}),
+            client.post("/api/v1/wallet/withdrawals", headers=pub1, json={"payout": PAYOUT, "amount": avail}),
             return_exceptions=True,
         )
         statuses = [r.status_code if not isinstance(r, Exception) else "EXC" for r in results_race]

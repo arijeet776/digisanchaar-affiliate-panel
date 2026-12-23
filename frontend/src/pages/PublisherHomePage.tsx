@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
-import { ErrorBanner, LoadingState } from "../components/Common";
+import { ErrorBanner, LoadingState, KpiCard } from "../components/Common";
 import { LineChart } from "../components/LineChart";
 import { IconCampaign, IconFinancial, IconLink, IconReports } from "../components/Icons";
 import { useAutoRefresh } from "../lib/useAutoRefresh";
@@ -29,27 +29,6 @@ interface PublisherDashboard {
 }
 
 const inr = (v: number) => `₹${v.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-
-const TONE = {
-  blue: { fg: "#2563eb", bg: "rgba(37,99,235,.12)" },
-  green: { fg: "#059669", bg: "rgba(5,150,105,.12)" },
-  amber: { fg: "#d97706", bg: "rgba(217,119,6,.14)" },
-  violet: { fg: "#7c3aed", bg: "rgba(124,58,237,.12)" },
-} as const;
-type Tone = keyof typeof TONE;
-
-function StatCard({ icon, label, value, hint, tone = "blue" }: { icon: ReactNode; label: string; value: string; hint?: ReactNode; tone?: Tone }) {
-  const t = TONE[tone];
-  return (
-    <div className="qx-stat-card">
-      <div className="qx-stat-watermark">{icon}</div>
-      <div className="qx-stat-icon" style={{ color: t.fg, background: t.bg }}>{icon}</div>
-      <div className="qx-stat-label">{label}</div>
-      <div className="qx-stat-value">{value}</div>
-      {hint && <div className="qx-stat-hint">{hint}</div>}
-    </div>
-  );
-}
 
 export function PublisherHomePage() {
   const [data, setData] = useState<PublisherDashboard | null>(null);
@@ -79,27 +58,22 @@ export function PublisherHomePage() {
         </div>
       </div>
 
-      {/* Dashboard-only: bolder outlines on every box. Scoped so other pages are untouched. */}
-      <style>{`
-        .pubdash .qx-stat-card,
-        .pubdash .qx-card { border: 2px solid var(--border-strong); }
-      `}</style>
       <ErrorBanner message={error} />
       {!data && !error && <LoadingState variant="kpis" rows={8} />}
 
       {data && st && (
         <div className="pubdash">
-          <div className="qx-stat-grid qx-stat-grid-hiq qx-stat-blocks">
-            <StatCard tone="blue" icon={<IconLink width={22} height={22} />} label={`${st.month_label} Clicks`} value={st.month.clicks.toLocaleString("en-US")} />
-            <StatCard tone="violet" icon={<IconReports width={22} height={22} />} label={`${st.month_label} Conversions`} value={st.month.conversions.toLocaleString("en-US")}
+          <div className="qx-kpi-grid">
+            <KpiCard icon={IconLink} label={`${st.month_label} Clicks`} metric={{ available: true, value: st.month.clicks, reason: null }} />
+            <KpiCard icon={IconReports} label={`${st.month_label} Conversions`} metric={{ available: true, value: st.month.conversions, reason: null }}
               hint={<><span className="qx-up">↗ {cr(st.month.conversions, st.month.clicks)}%</span> CR</>} />
-            <StatCard tone="green" icon={<IconFinancial width={22} height={22} />} label={`${st.month_label} Earnings`} value={inr(st.month.earnings)} />
-            <StatCard tone="amber" icon={<IconFinancial width={22} height={22} />} label={`${st.month_label} Pending`} value={inr(st.month.pending)} />
-            <StatCard tone="blue" icon={<IconLink width={22} height={22} />} label="Lifetime Clicks" value={data.clicks.toLocaleString("en-US")} />
-            <StatCard tone="violet" icon={<IconReports width={22} height={22} />} label="Lifetime Conversions" value={st.lifetime.conversions.toLocaleString("en-US")}
+            <KpiCard icon={IconFinancial} label={`${st.month_label} Earnings`} metric={{ available: true, value: st.month.earnings, reason: null }} format={inr} />
+            <KpiCard icon={IconFinancial} label={`${st.month_label} Pending`} metric={{ available: true, value: st.month.pending, reason: null }} format={inr} />
+            <KpiCard icon={IconLink} label="Lifetime Clicks" metric={{ available: true, value: data.clicks, reason: null }} />
+            <KpiCard icon={IconReports} label="Lifetime Conversions" metric={{ available: true, value: st.lifetime.conversions, reason: null }}
               hint={<><span className="qx-up">↗ {cr(st.lifetime.conversions, data.clicks)}%</span> CR</>} />
-            <StatCard tone="green" icon={<IconFinancial width={22} height={22} />} label="Lifetime Earnings" value={inr(st.lifetime.earnings)} />
-            <StatCard tone="amber" icon={<IconFinancial width={22} height={22} />} label="Lifetime Pending" value={inr(st.lifetime.pending)} />
+            <KpiCard icon={IconFinancial} label="Lifetime Earnings" metric={{ available: true, value: st.lifetime.earnings, reason: null }} format={inr} />
+            <KpiCard icon={IconFinancial} label="Lifetime Pending" metric={{ available: true, value: st.lifetime.pending, reason: null }} format={inr} />
           </div>
 
           <div className="qx-chart-grid">

@@ -24,6 +24,7 @@ from app.core import audit_actions
 from app.core.enums import Role
 from app.core.exceptions import ForbiddenError, NotFoundError, ValidationAppError
 from app.db import ledger_repository, manager_repository, publisher_repository, withdrawal_repository
+from app.services import payout_service
 from app.db.audit_repository import record as audit_record
 from app.services import email_service
 from app.db.postgres import get_pool
@@ -200,13 +201,14 @@ async def list_ledger(
 
 async def request_withdrawal(
     actor_role: Role, actor_user_id: str, amount, idempotency_key: str | None, request_id: str | None,
+    payout_details: dict | None = None,
 ) -> dict:
     if actor_role != Role.PUBLISHER:
         raise ForbiddenError("Only a Publisher can request their own withdrawal")
     profile = await _publisher_profile_for(actor_user_id)
     money = to_money(amount)
     row = await withdrawal_repository.request_withdrawal(
-        profile["publisher_id"], profile["manager_id"], money, idempotency_key, request_id
+        profile["publisher_id"], profile["manager_id"], money, idempotency_key, request_id, payout_details
     )
     await audit_record(
         audit_actions.WITHDRAWAL_REQUESTED, actor_user_id=actor_user_id, target_user_id=None,
@@ -334,7 +336,9 @@ async def reject_withdrawal(actor_role: Role, actor_user_id: str, withdrawal_id:
     return row
 
 
-async def mark_withdrawal_paid(actor_role: Role, actor_user_id: str, withdrawal_id: str, reference: str | None) -> dict:
+async def mark_withdrawal_paid(
+    actor_role: Role, actor_user_id: str, withdrawal_id: str, reference: str, payment_details: dict | None = None,
+) -> dict:
     # Payment marking is Super-Admin-only (financial disbursement authority) —
     # a Manager can approve/reject their own scope but not confirm money left the building.
     if actor_role != Role.SUPER_ADMIN:
@@ -343,7 +347,7 @@ async def mark_withdrawal_paid(actor_role: Role, actor_user_id: str, withdrawal_
     if existing is None:
         raise NotFoundError("Withdrawal not found")
 
-    row = await withdrawal_repository.mark_paid(withdrawal_id, actor_user_id, reference)
+    row = await withdrawal_repository.mark_paid(withdrawal_id, actor_user_id, reference, payment_details)
     if row is None:
         raise ValidationAppError(f"This withdrawal cannot be marked as paid because it is currently {existing['status']}.")
     await audit_record(
@@ -353,6 +357,25 @@ async def mark_withdrawal_paid(actor_role: Role, actor_user_id: str, withdrawal_
     )
     await _notify_publisher_withdrawal(row, "paid", reference=reference)
     return row
+
+
+# --- Invoices ---
+
+async def upload_invoice(actor_role: Role, actor_user_id: str, withdrawal_id: str, filename: str, data_base64: str) -> dict:
+    if actor_role != Role.SUPER_ADMIN:
+        raise ForbiddenError("Only Super Admin can upload an invoice")
+    existing = await withdrawal_repository.get_withdrawal(withdrawal_id)
+    if existing is None:
+        raise NotFoundError("Withdrawal not found")
+    if existing["status"] not in ("approved", "paid"):
+        raise ValidationAppError("An invoice can be added only after the withdrawal is approved")
+    name = await payout_service.save_invoice(withdrawal_id, filename, data_base64)
+    return await withdrawal_repository.set_invoice_name(withdrawal_id, name)
+
+
+async def download_invoice(actor_role: Role, actor_user_id: str, withdrawal_id: str) -> tuple[bytes, str, str]:
+    await get_withdrawal(actor_role, actor_user_id, withdrawal_id)  # ownership / scope check
+    return await payout_service.load_invoice(withdrawal_id)
 
 
 # --- Admin overview ---
