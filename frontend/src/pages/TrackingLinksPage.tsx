@@ -1,3 +1,4 @@
+import { Spinner } from "../components/Spinner";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -5,6 +6,7 @@ import { fetchAllPages } from "../api/fetchAll";
 import { useAuth } from "../auth/AuthContext";
 import { AppShell } from "../components/AppShell";
 import { ErrorBanner, Modal, StatusBadge } from "../components/Common";
+import { LinkControls } from "../components/LinkControls";
 import { SuccessPopup } from "../components/SuccessPopup";
 
 interface TrackingLink {
@@ -68,7 +70,7 @@ export function TrackingLinksPage() {
       <ErrorBanner message={error} />
 
       {!links ? (
-        <div className="qx-empty-state">Loading…</div>
+        <Spinner />
       ) : links.length === 0 ? (
         <div className="qx-empty-state" data-testid="links-empty">
           No tracking links yet. Generate one for an active campaign and an active publisher. The
@@ -76,7 +78,7 @@ export function TrackingLinksPage() {
         </div>
       ) : (
         <div className="qx-table-wrap" data-testid="links-table">
-          <table className="qx-table">
+          <table className="qx-table qx-table-compact">
             <thead>
               <tr>
                 <th>Tracking URL</th>
@@ -92,19 +94,12 @@ export function TrackingLinksPage() {
               {links.map((l) => (
                 <tr key={l.link_id}>
                   <td>
-                    <code data-testid={`tracking-url-${l.link_id}`}>{l.tracking_url ?? `${l.campaign_code}/${l.public_code}`}</code>
-                  </td>
-                  <td>
-                    <Link to={`/campaigns/${l.campaign_id}`}>{l.campaign_name ?? l.campaign_id}</Link>
-                  </td>
-                  <td>{l.publisher_name ? `${l.publisher_name} (${l.publisher_id})` : l.publisher_id}</td>
-                  <td>{l.manager_id ?? "—"}</td>
-                  <td className="qx-amount">{l.click_count}</td>
-                  <td><StatusBadge status={l.status} /></td>
-                  <td>
-                    {l.tracking_url && (
+                    <code data-testid={`tracking-url-${l.link_id}`} title={l.tracking_url ?? undefined}
+                      style={{ display: "inline-block", maxWidth: 92, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "middle" }}>{l.tracking_url ?? `${l.campaign_code}/${l.public_code}`}</code>
+                    {l.tracking_url && l.status === "active" && (
                       <button
                         className="qx-btn qx-btn-sm"
+                        style={{ marginLeft: 6, verticalAlign: "middle" }}
                         data-testid={`copy-link-${l.link_id}`}
                         onClick={async () => {
                           await navigator.clipboard.writeText(l.tracking_url!);
@@ -115,6 +110,19 @@ export function TrackingLinksPage() {
                         {copiedId === l.link_id ? "Copied ✓" : "Copy"}
                       </button>
                     )}
+                  </td>
+                  <td>
+                    <Link to={`/campaigns/${l.campaign_id}`}>{l.campaign_name ?? l.campaign_id}</Link>
+                  </td>
+                  <td>{l.publisher_name ? `${l.publisher_name} (${l.publisher_id})` : l.publisher_id}</td>
+                  <td>{l.manager_id ?? "—"}</td>
+                  <td className="qx-amount">{l.click_count}</td>
+                  <td><StatusBadge status={l.status} /></td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                    <LinkControls linkId={l.link_id} status={l.status} who={l.publisher_name ?? l.publisher_id}
+                      onDone={() => { setError(null); load(); }} onError={setError} />
+                    </span>
                   </td>
                 </tr>
               ))}

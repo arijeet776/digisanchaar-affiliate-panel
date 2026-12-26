@@ -1,3 +1,4 @@
+import { Spinner } from "../components/Spinner";
 import { useEffect, useState, type FormEvent } from "react";
 import { AppShell } from "../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../components/Common";
@@ -99,7 +100,7 @@ export function WithdrawalsPage() {
         ))}
       </div>
 
-      {items === null ? <div className="qx-empty-state">Loading…</div> : items.length === 0 ? (
+      {items === null ? <Spinner /> : items.length === 0 ? (
         <EmptyState message="No withdrawal requests here." />
       ) : (
         <div className="qx-table-wrap">

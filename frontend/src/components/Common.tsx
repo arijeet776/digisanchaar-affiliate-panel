@@ -1,3 +1,4 @@
+import { Spinner } from "./Spinner";
 import { Children, cloneElement, isValidElement, useEffect, useId, useRef, type ComponentType, type ReactElement, type ReactNode, type SVGProps } from "react";
 import { IconChevronLeft, IconChevronRight, IconClose } from "./Icons";
 
@@ -155,22 +156,9 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   );
 }
 
-/** Loading placeholder (skeleton). Shows structure only — never invented data. */
-export function LoadingState({ variant = "table", rows = 5 }: { variant?: "table" | "kpis" | "text"; rows?: number }) {
-  if (variant === "kpis") {
-    return (
-      <div className="qx-skeleton-kpis" role="status" aria-label="Loading">
-        {Array.from({ length: rows }).map((_, i) => <span key={i} className="qx-skeleton qx-skeleton-kpi" />)}
-      </div>
-    );
-  }
-  return (
-    <div className="qx-skeleton-table" role="status" aria-label="Loading">
-      {Array.from({ length: variant === "text" ? 3 : rows }).map((_, i) => (
-        <span key={i} className="qx-skeleton" style={{ height: variant === "text" ? 14 : 22, width: variant === "text" ? `${90 - i * 18}%` : "100%" }} />
-      ))}
-    </div>
-  );
+/** Page is still loading. */
+export function LoadingState(_: { variant?: "table" | "kpis" | "text"; rows?: number }) {
+  return <Spinner />;
 }
 
 /** Error panel with an optional retry (the caller supplies the retry action). */

@@ -12,6 +12,7 @@ import csv
 import io
 from datetime import datetime, timedelta, timezone
 
+from app.core.concurrency import gather_limited
 from app.core.exceptions import ValidationAppError
 from app.db import publisher_repository
 from app.db.mongodb import get_database
@@ -82,19 +83,13 @@ def _conv_query(d_from, d_to, publisher_id, campaign_id, search, event, approval
 
 
 async def _name_maps(publisher_ids, campaign_ids) -> tuple[dict, dict]:
-    pubs: dict[str, str] = {}
-    for pid in set(publisher_ids):
-        if not pid:
-            continue
-        p = await publisher_repository.get_publisher_by_publisher_id(pid)
-        pubs[pid] = (p or {}).get("display_name") or pid
-    camps: dict[str, str] = {}
+    pids = [p for p in set(publisher_ids) if p]
+    cids = [c for c in set(campaign_ids) if c]
     db = get_database()
-    for cid in set(campaign_ids):
-        if not cid:
-            continue
-        c = await db["campaigns"].find_one({"campaign_id": cid})
-        camps[cid] = ((c or {}).get("summary") or {}).get("name") or cid
+    found_p = await gather_limited([publisher_repository.get_publisher_by_publisher_id(p) for p in pids])
+    found_c = await gather_limited([db["campaigns"].find_one({"campaign_id": c}) for c in cids])
+    pubs = {pid: (p or {}).get("display_name") or pid for pid, p in zip(pids, found_p)}
+    camps = {cid: ((c or {}).get("summary") or {}).get("name") or cid for cid, c in zip(cids, found_c)}
     return pubs, camps
 
 

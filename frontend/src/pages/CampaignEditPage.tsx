@@ -1,3 +1,4 @@
+import { Spinner } from "../components/Spinner";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -100,7 +101,7 @@ export function CampaignEditPage() {
   if (!value) {
     return (
       <AppShell title="Edit Campaign">
-        <div className="qx-empty-state">Loading…</div>
+        <Spinner />
       </AppShell>
     );
   }

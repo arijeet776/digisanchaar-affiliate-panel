@@ -13,12 +13,14 @@ Click request order (master spec §24, non-negotiable):
 
 A blocked request creates NO click, NO attribution, NO redirect (§24).
 """
+import asyncio
 import logging
 from datetime import datetime, timezone
 
 from bson import ObjectId
 
 from app.core import audit_actions
+from app.core.concurrency import gather_limited
 from app.core.enums import AccountStatus, CampaignStatus, FraudBlockStatus, PauseReasonType, Role
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError
 from app.core.rbac import CurrentUser
@@ -91,10 +93,12 @@ async def _publisher_account_active(publisher: dict) -> bool:
     return user is not None and user["account_status"] == AccountStatus.ACTIVE.value
 
 
-async def serialize_link(doc: dict) -> dict:
-    base = await settings_service.get_active_tracking_base_url()
-    campaign = await campaign_repository.get_campaign(doc["campaign_id"])
-    publisher = await publisher_repository.get_publisher_by_publisher_id(doc["publisher_id"])
+async def serialize_link(doc: dict, *, base=..., campaigns: dict | None = None, publishers: dict | None = None) -> dict:
+    if base is ...:
+        base = await settings_service.get_active_tracking_base_url()
+    campaign = campaigns.get(doc["campaign_id"]) if campaigns is not None else await campaign_repository.get_campaign(doc["campaign_id"])
+    publisher = (publishers.get(doc["publisher_id"]) if publishers is not None
+                 else await publisher_repository.get_publisher_by_publisher_id(doc["publisher_id"]))
     click_count = await tracking_repository.count_clicks_for_link(doc["link_id"])
     return {
         "link_id": doc["link_id"],
@@ -115,6 +119,36 @@ async def serialize_link(doc: dict) -> dict:
         "click_count": click_count,
         "created_at": doc["created_at"],
     }
+
+
+# pause/resume are temporary; revoke is final (that URL never works again).
+_LINK_ACTIONS = {
+    "pause": (("active",), "paused", audit_actions.TRACKING_LINK_PAUSED),
+    "resume": (("paused",), "active", audit_actions.TRACKING_LINK_RESUMED),
+    "revoke": (("active", "paused"), "revoked", audit_actions.TRACKING_LINK_REVOKED),
+}
+
+
+async def change_link_status(link_id: str, action: str, actor: CurrentUser) -> dict:
+    allowed, new_status, audit_action = _LINK_ACTIONS[action]
+    link = await tracking_repository.get_link(link_id)
+    if link is None:
+        raise NotFoundError("Tracking link not found")
+    if actor.role == Role.MANAGER:
+        profile = await manager_repository.get_manager_by_user_id(actor.user_id)
+        publisher = await publisher_repository.get_publisher_by_publisher_id(link["publisher_id"])
+        if profile is None or publisher is None or publisher.get("manager_id") != profile["manager_id"]:
+            raise NotFoundError("Tracking link not found")  # no existence leak across managers
+    elif actor.role != Role.SUPER_ADMIN:
+        raise ForbiddenError("You do not have permission to change this link")
+    if link["status"] not in allowed:
+        raise ConflictError(f"This link is already {link['status']}, so it cannot be {action}d.")
+    updated = await tracking_repository.set_link_status(link_id, link["status"], new_status)
+    if updated is None:
+        raise ConflictError("This link was just changed. Please refresh and try again.")
+    await audit_record(audit_action, actor_user_id=actor.user_id, metadata={
+        "link_id": link_id, "campaign_id": link["campaign_id"], "publisher_id": link["publisher_id"]})
+    return await serialize_link(updated)
 
 
 async def generate_tracking_link(campaign_id: str, publisher_id: str, actor: CurrentUser) -> dict:
@@ -168,9 +202,16 @@ async def _create_link(campaign: dict, publisher: dict, created_by: str) -> dict
         )
 
     # Idempotent: one active link per campaign+publisher (spec §14 spirit).
-    existing = await tracking_repository.find_active_link(campaign_id, publisher_id)
+    existing = await tracking_repository.find_current_link(campaign_id, publisher_id)
     if existing is not None:
-        return await serialize_link(existing)
+        by_publisher = created_by == publisher.get("user_id")
+        if existing["status"] == "active":
+            return await serialize_link(existing)
+        if existing["status"] == "paused":
+            raise ConflictError("Your link for this campaign is paused. Please contact your manager." if by_publisher
+                                else "This publisher's link is paused. Use Resume on the Tracking Links page.")
+        if by_publisher:  # revoked: only an admin/manager may issue a new link
+            raise ConflictError("Your link for this campaign was revoked. Please contact your manager.")
 
     campaign_code = await tracking_repository.ensure_campaign_code(campaign_id)
     publisher_code = await tracking_repository.ensure_publisher_code(publisher_id)
@@ -214,7 +255,17 @@ async def list_links(actor: CurrentUser) -> list[dict]:
         if profile is None:
             raise ForbiddenError("Publisher profile not found for current user")
         docs = await tracking_repository.list_links(publisher_id=profile["publisher_id"])
-    return [await serialize_link(doc) for doc in docs]
+    # Each campaign and publisher is read once, everything side by side.
+    cids = list(dict.fromkeys(d["campaign_id"] for d in docs))
+    pids = list(dict.fromkeys(d["publisher_id"] for d in docs))
+    base, campaigns, publishers = await asyncio.gather(
+        settings_service.get_active_tracking_base_url(),
+        gather_limited([campaign_repository.get_campaign(c) for c in cids]),
+        gather_limited([publisher_repository.get_publisher_by_publisher_id(p) for p in pids]),
+    )
+    campaigns, publishers = dict(zip(cids, campaigns)), dict(zip(pids, publishers))
+    return await gather_limited(
+        [serialize_link(d, base=base, campaigns=campaigns, publishers=publishers) for d in docs])
 
 
 async def _auto_pause_for_cap(campaign: dict, cap_kind: str) -> None:
@@ -261,8 +312,12 @@ async def process_click(
     # 2. Public codes → internal link (spec §2/§21). Both codes must match,
     # so a link code can never be transplanted onto another campaign.
     link = await tracking_repository.get_link_by_codes(campaign_code, link_code)
-    if link is None or link["status"] != "active":
+    if link is None:
         return {"action": "reject", "status": 404, "message": LINK_NOT_FOUND_MESSAGE}
+    if link["status"] != "active":  # paused or revoked: no click, no redirect
+        status_code = 410 if link["status"] in ("paused", "revoked") else 404
+        return {"action": "reject", "status": status_code,
+                "message": LINK_UNAVAILABLE_MESSAGE if status_code == 410 else LINK_NOT_FOUND_MESSAGE}
 
     # 3. Campaign validation + lifecycle (§13/§16 — purged campaigns die here).
     campaign = await campaign_repository.get_campaign(link["campaign_id"])

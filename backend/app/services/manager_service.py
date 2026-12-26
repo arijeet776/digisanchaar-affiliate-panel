@@ -8,6 +8,7 @@ import logging
 
 from bson import ObjectId
 
+from app.core.concurrency import gather_limited
 from app.core.enums import AccountStatus, CampaignStatus
 from app.core.exceptions import ForbiddenError, NotFoundError
 from app.db import campaign_repository, manager_repository, publisher_repository
@@ -49,8 +50,8 @@ async def get_dashboard(actor_user_id: str) -> dict:
     publishers = await publisher_repository.list_publishers_by_manager(manager_id)
     db = get_database()
     counts = {"total": 0, "active": 0, "pending": 0, "rejected": 0}
-    for pub in publishers:
-        user_doc = await db["users"].find_one({"_id": ObjectId(pub["user_id"])})
+    user_docs = await gather_limited([db["users"].find_one({"_id": ObjectId(p["user_id"])}) for p in publishers])
+    for user_doc in user_docs:
         if user_doc is None:
             continue
         counts["total"] += 1
@@ -109,8 +110,8 @@ async def list_available_campaigns() -> list[dict]:
         status=CampaignStatus.ACTIVE, platform=None, search=None, skip=0, limit=500
     )
     result = []
-    for doc in docs:
-        config = await campaign_repository.get_current_config(doc)
+    configs = await gather_limited([campaign_repository.get_current_config(d) for d in docs])
+    for doc, config in zip(docs, configs):
         if config is not None:
             result.append(_to_manager_campaign(doc, config))
     return result

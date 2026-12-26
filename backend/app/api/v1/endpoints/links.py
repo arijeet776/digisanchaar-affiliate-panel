@@ -5,7 +5,7 @@ Listing: Super Admin sees all, Manager own scope, Publisher own links.
 The canonical tracking URL is built server-side from the configured tracking
 domain — the frontend never constructs one (spec §29).
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 
 from app.core.enums import Role
 from app.core.rate_limit_dependency import rate_limit
@@ -33,3 +33,10 @@ async def create_tracking_link(
 @router.get("", response_model=list[TrackingLinkResponse])
 async def list_tracking_links(user: CurrentUser = Depends(_panel_roles)):
     return await tracking_service.list_links(user)
+
+
+@router.post("/{link_id}/{action}", response_model=TrackingLinkResponse)
+async def change_link_status(
+    link_id: str, action: str = Path(pattern="^(pause|resume|revoke)$"), user: CurrentUser = Depends(_link_creators)
+):
+    return await tracking_service.change_link_status(link_id, action, user)

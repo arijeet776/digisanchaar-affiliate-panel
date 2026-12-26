@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/Spinner";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
@@ -121,7 +122,7 @@ export function ManagerPublishersPage() {
       )}
 
       {!publishers ? (
-        <div className="qx-empty-state">Loading…</div>
+        <Spinner />
       ) : publishers.length === 0 ? (
         <div className="qx-empty-state" data-testid="manager-publishers-empty">
           No publishers yet. Invite your first publisher to get started.

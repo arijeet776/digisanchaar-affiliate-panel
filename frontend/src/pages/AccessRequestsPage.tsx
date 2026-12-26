@@ -1,6 +1,8 @@
+import { Spinner } from "../components/Spinner";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { fetchAllPages } from "../api/fetchAll";
+import { LinkControls } from "../components/LinkControls";
 import { useAuth } from "../auth/AuthContext";
 import { AppShell } from "../components/AppShell";
 import { EmptyState, ErrorBanner, Modal, Pagination, StatusBadge } from "../components/Common";
@@ -16,13 +18,15 @@ interface Row {
   requested_at: string;
   events: EventPayout[];
   custom_payouts: Record<string, number> | null;
+  link_id?: string | null;
+  link_status?: string | null;
 }
 const PAGE_SIZE = 20;
 
 interface Option { id: string; label: string }
 
 export function AccessRequestsPage() {
-  const [items, setItems] = useState<Row[]>([]);
+  const [items, setItems] = useState<Row[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("pending");
@@ -151,10 +155,10 @@ export function AccessRequestsPage() {
         </div>
       </div>
       <ErrorBanner message={error} />
-      {items.length === 0 ? <EmptyState message="No requests." /> : (
+      {items === null ? <Spinner /> : items.length === 0 ? <EmptyState message="No requests." /> : (
         <div className="qx-table-wrap">
           <table className="qx-table">
-            <thead><tr><th>Publisher</th><th>Campaign</th><th>Requested</th><th>Payout</th><th>Status</th><th /></tr></thead>
+            <thead><tr><th>Publisher</th><th>Campaign</th><th>Requested</th><th>Payout</th><th>Status</th><th>Link</th><th /></tr></thead>
             <tbody>
               {items.map((r) => (
                 <tr key={r.access_id}>
@@ -169,6 +173,20 @@ export function AccessRequestsPage() {
                     )}
                   </td>
                   <td><StatusBadge status={r.status} /></td>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    {r.link_id && r.link_status ? (
+                      <>
+                        <StatusBadge status={r.link_status} />{" "}
+                        <LinkControls linkId={r.link_id} status={r.link_status} who={r.publisher_name ?? r.publisher_id} onDone={load} onError={setError} />
+                        {r.link_status === "revoked" && (
+                          <button className="qx-btn qx-btn-sm" onClick={async () => {
+                            try { await api.post("/links", { campaign_id: r.campaign_id, publisher_id: r.publisher_id }); load(); }
+                            catch (e) { setError(e instanceof ApiError ? e.message : "Could not issue a new link"); }
+                          }}>New link</button>
+                        )}
+                      </>
+                    ) : "—"}
+                  </td>
                   <td style={{ textAlign: "right" }}>
                     {r.status !== "approved" && (
                       <>

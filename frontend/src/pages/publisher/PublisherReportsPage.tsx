@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/Spinner";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
@@ -106,7 +107,7 @@ function EventReport({ events }: { events: EventSummaryRow[] | null }) {
       <div className="qx-card" style={{ marginBottom: 18 }}>
         <div className="qx-section-title" style={{ marginBottom: 12 }}>Conversions by Event</div>
         {events === null ? (
-          <div className="qx-empty-state">Loading…</div>
+          <Spinner />
         ) : events.length === 0 ? (
           <EmptyState message="No event data yet." />
         ) : (
@@ -159,7 +160,7 @@ interface Col<T> { key: string; label: React.ReactNode; render?: (r: T) => React
 function RowTable<T extends Record<string, any>>({
   rows, cols, keyField, loading, empty, className = "",
 }: { className?: string; rows: T[]; cols: Col<T>[]; keyField: string; loading: boolean; empty: string }) {
-  if (loading) return <div className="qx-empty-state">Loading…</div>;
+  if (loading) return <Spinner />;
   if (rows.length === 0) return <EmptyState message={empty} />;
   return (
     <div className={`qx-table-wrap ${className}`}>

@@ -1,3 +1,4 @@
+import { trackRequest } from "./busy";
 import { clearTokens, getAccessToken, getRefreshToken, setAccessToken, setRefreshToken } from "./tokenStore";
 
 // `||` (not `??`): the Docker build / .env.example set this to an empty string, which must fall back to the relative default.
@@ -108,7 +109,16 @@ async function parseErrorBody(res: Response): Promise<{ code: string; message: s
   return { code: "UNKNOWN", message: `Request failed (${res.status})` };
 }
 
-export async function apiRequest<T>(path: string, opts: RequestOptions = {}, _retried = false): Promise<{ data: T; totalCount: number | null }> {
+export async function apiRequest<T>(path: string, opts: RequestOptions = {}): Promise<{ data: T; totalCount: number | null }> {
+  const done = trackRequest();
+  try {
+    return await sendRequest<T>(path, opts);
+  } finally {
+    done();
+  }
+}
+
+async function sendRequest<T>(path: string, opts: RequestOptions = {}, _retried = false): Promise<{ data: T; totalCount: number | null }> {
   const url = buildUrl(path, opts.params);
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   const token = getAccessToken();
@@ -128,7 +138,7 @@ export async function apiRequest<T>(path: string, opts: RequestOptions = {}, _re
 
   if (res.status === 401 && !NO_REFRESH_PATH.test(path)) {
     if (!_retried && (await refreshSession())) {
-      return apiRequest<T>(path, opts, true);
+      return sendRequest<T>(path, opts, true);
     }
     // Refresh failed, or the retried request was still rejected: the session is gone.
     clearTokens();

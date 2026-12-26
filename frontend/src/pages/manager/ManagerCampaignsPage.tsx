@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/Spinner";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
@@ -42,7 +43,7 @@ export function ManagerCampaignsPage() {
       <ErrorBanner message={error} />
 
       {!campaigns ? (
-        <div className="qx-empty-state">Loading…</div>
+        <Spinner />
       ) : campaigns.length === 0 ? (
         <div className="qx-empty-state" data-testid="manager-campaigns-empty">No active campaigns right now.</div>
       ) : (

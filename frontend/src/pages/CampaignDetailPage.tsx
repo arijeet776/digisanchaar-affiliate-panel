@@ -1,3 +1,4 @@
+import { Spinner } from "../components/Spinner";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -130,7 +131,7 @@ export function CampaignDetailPage() {
     return (
       <AppShell title="Campaign">
         <ErrorBanner message={error} />
-        {!error && <div className="qx-empty-state">Loading…</div>}
+        {!error && <Spinner />}
       </AppShell>
     );
   }
@@ -407,7 +408,7 @@ function PurgeModal({
           </div>
         </div>
       ) : !preview ? (
-        <div className="qx-empty-state">Loading preview…</div>
+        <Spinner />
       ) : (
         <div data-testid="purge-preview">
           <div className="qx-card" style={{ marginBottom: 14, padding: 13 }}>

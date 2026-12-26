@@ -1,3 +1,4 @@
+import { Spinner } from "./components/Spinner";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
 import { ProtectedRoute, roleHome } from "./auth/ProtectedRoute";
@@ -58,9 +59,7 @@ function HomeRedirect() {
   const { user, loading } = useAuth();
   if (loading) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100vh", color: "var(--text-secondary)" }}>
-        Loading…
-      </div>
+      <Spinner />
     );
   }
   if (!user) return <Navigate to="/login" replace />;

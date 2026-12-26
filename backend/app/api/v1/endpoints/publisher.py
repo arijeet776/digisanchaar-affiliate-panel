@@ -9,6 +9,7 @@ from datetime import datetime
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response
 from pydantic import BaseModel, Field
 
+from app.core.concurrency import gather_limited
 from app.core.enums import Role
 from app.core.exceptions import NotFoundError
 from app.core.rbac import CurrentUser, require_role
@@ -72,20 +73,28 @@ async def publisher_campaigns(user: CurrentUser = Depends(_publisher_only)):
     """Campaigns the publisher holds a tracking link for — with THEIR payout
     per event (the configured publisher payout, spec §14/§52)."""
     profile = await _profile(user)
-    links = await tracking_repository.list_links(publisher_id=profile["publisher_id"])
-    out = []
+    publisher_id = profile["publisher_id"]
+    links = await tracking_repository.list_links(publisher_id=publisher_id)
+    # One row per campaign; revoked links are gone, an active link wins over a paused one.
+    by_campaign: dict[str, dict] = {}
     for link in links:
-        campaign = await campaign_repository.get_campaign(link["campaign_id"])
+        if link["status"] != "revoked" and by_campaign.get(link["campaign_id"], {}).get("status") != "active":
+            by_campaign[link["campaign_id"]] = link
+
+    async def row(link: dict) -> dict | None:
+        campaign, access = await asyncio.gather(
+            campaign_repository.get_campaign(link["campaign_id"]),
+            campaign_access_repository.get(link["campaign_id"], publisher_id),
+        )
         # Paused / ended / purged campaigns disappear from Approved Campaigns and come back when Active again.
         if campaign is None or campaign["status"] != "active":
-            continue
+            return None
         config = await campaign_repository.get_current_config(campaign)
-        access = await campaign_access_repository.get(link["campaign_id"], profile["publisher_id"])
-        out.append({
+        return {
             "campaign_id": campaign["campaign_id"],
             "name": campaign["summary"]["name"],
-            "status": campaign["status"],
-            "tracking_url_path": f"{link['campaign_code']}/{link['public_code']}",
+            "status": "paused" if link["status"] == "paused" else campaign["status"],
+            "tracking_url_path": f"{link['campaign_code']}/{link['public_code']}" if link["status"] == "active" else None,
             "logo_url": (config or {}).get("logo_url"),
             "tracking_only": bool((config or {}).get("tracking_only")),
             "approval_mode": (config or {}).get("approval_mode") or "promote_immediately",
@@ -93,8 +102,10 @@ async def publisher_campaigns(user: CurrentUser = Depends(_publisher_only)):
                 {"event_name": e["event_name"], "payout": e["payout"], "completion_source": e["completion_source"]}
                 for e in campaign_access_service.publisher_events(config, access)
             ],
-        })
-    return out
+        }
+
+    rows = await gather_limited([row(link) for link in by_campaign.values()])
+    return [r for r in rows if r is not None]
 
 
 @router.get("/clicks")
@@ -264,9 +275,9 @@ async def publisher_campaign_detail(campaign_id: str, user: CurrentUser = Depend
         raise NotFoundError("Campaign not found")
     cfg = await campaign_repository.get_current_config(campaign) or {}
     access = await campaign_access_repository.get(campaign_id, publisher_id)
-    link = await tracking_repository.find_active_link(campaign_id, publisher_id)
+    link = await tracking_repository.find_current_link(campaign_id, publisher_id)
     tracking_url = None
-    if link:
+    if link and link["status"] == "active":
         base = await settings_service.get_active_tracking_base_url()
         tracking_url = (
             settings_service.build_tracking_url_from_base(base, link["campaign_code"], link["public_code"]) if base else None
@@ -294,6 +305,7 @@ async def publisher_campaign_detail(campaign_id: str, user: CurrentUser = Depend
         "total_payout": round(sum(e["payout"] for e in events), 2) if events else None,
         "access_status": access["status"] if access else None,
         "tracking_url": tracking_url,
+        "link_status": link["status"] if link else None,
         "analytics": {
             "total_clicks": len(clicks),
             "countries": len({c.get("country") for c in clicks if c.get("country")}),

@@ -1,3 +1,4 @@
+import { Spinner } from "../components/Spinner";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -16,7 +17,7 @@ interface PubProfile {
 function PublisherProfile({ onLogout }: { onLogout: () => void }) {
   const [p, setP] = useState<PubProfile | null>(null);
   useEffect(() => { api.get<PubProfile>("/publisher/profile").then((r) => setP(r.data)).catch(() => undefined); }, []);
-  if (!p) return <AppShell title="Account"><div className="qx-empty-state">Loading…</div></AppShell>;
+  if (!p) return <AppShell title="Account"><Spinner /></AppShell>;
   const initials = p.display_name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
   const active = (p.account_status ?? "").toLowerCase() === "active";
   return (

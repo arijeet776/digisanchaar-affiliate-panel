@@ -1,3 +1,4 @@
+import { Spinner } from "../components/Spinner";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
@@ -77,7 +78,7 @@ export function SettingsPage() {
       <div className="qx-section-title" style={{ marginTop: 0 }}>Domain &amp; Tracking</div>
       <div className="qx-card" data-testid="tracking-domain-card" style={{ marginBottom: 20 }}>
         {!config ? (
-          <div className="qx-empty-state">Loading…</div>
+          <Spinner />
         ) : (
           <>
             <div className="qx-row" style={{ marginBottom: 14 }}>

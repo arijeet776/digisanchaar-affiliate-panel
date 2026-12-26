@@ -1,3 +1,4 @@
+import { Spinner } from "../components/Spinner";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { AppShell } from "../components/AppShell";
@@ -85,7 +86,7 @@ export function NotificationsPage() {
         </div>
       )}
 
-      {items === null ? <div className="qx-hint">Loading…</div> : items.length === 0 ? <EmptyState message="No messages." /> : (
+      {items === null ? <Spinner /> : items.length === 0 ? <EmptyState message="No messages." /> : (
         <div style={{ display: "grid", gap: 12 }}>
           {items.map((a) => (
             <div key={a.id} className="qx-card" data-testid="announcement">

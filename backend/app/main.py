@@ -53,6 +53,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
         expose_headers=["Server-Timing", "X-Total-Count"],
+        max_age=86400,  # browsers re-check permissions rarely, saving an extra request before API calls
     )
     app.add_middleware(RequestIdMiddleware)
 

@@ -126,6 +126,35 @@ async def find_active_link(campaign_id: str, publisher_id: str) -> dict | None:
         raise ServiceUnavailableError("Tracking link store unavailable") from exc
 
 
+async def get_link(link_id: str) -> dict | None:
+    try:
+        return await get_database()[LINKS_COLLECTION].find_one({"link_id": link_id})
+    except PyMongoError as exc:
+        raise ServiceUnavailableError("Tracking link store unavailable") from exc
+
+
+async def set_link_status(link_id: str, from_status: str, to_status: str) -> dict | None:
+    """Atomic: only changes a link that is still in `from_status`."""
+    try:
+        return await get_database()[LINKS_COLLECTION].find_one_and_update(
+            {"link_id": link_id, "status": from_status},
+            {"$set": {"status": to_status, "updated_at": datetime.now(timezone.utc)}},
+            return_document=True,
+        )
+    except PyMongoError as exc:
+        raise ServiceUnavailableError("Tracking link store unavailable") from exc
+
+
+async def find_current_link(campaign_id: str, publisher_id: str) -> dict | None:
+    """The link that describes this publisher on this campaign now: active, else paused, else revoked."""
+    links = await list_links(campaign_id=campaign_id, publisher_id=publisher_id)
+    for wanted in ("active", "paused", "revoked"):
+        for link in links:
+            if link["status"] == wanted:
+                return link
+    return None
+
+
 async def get_link_by_codes(campaign_code: str, link_code: str) -> dict | None:
     """Public-code → internal mapping (spec §2/§21). Both codes must match so
     a link code alone can never be transplanted onto another campaign."""

@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/Spinner";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
@@ -15,6 +16,7 @@ interface Detail {
   approval_mode: "promote_immediately" | "requires_approval"; tracking_window_hours: number | null;
   events: { event_name: string; payout: number; completion_source: string }[]; total_payout: number | null;
   access_status: "pending" | "approved" | "rejected" | null; tracking_url: string | null;
+  link_status?: "active" | "paused" | "revoked" | null;
   analytics: { total_clicks: number; countries: number; by_os: Tally[]; by_browser: Tally[]; by_country: Tally[]; by_city: Tally[] };
   postback: { configured: boolean; url_template: string | null; enabled: boolean };
   postback_logs: { outbound_id: string; created_at: string; final_status: string; event: string | null; http_status: number | null; latency_ms: number | null }[];
@@ -102,7 +104,7 @@ export function PublisherCampaignDetailPage() {
     finally { setBusy(false); }
   }
 
-  if (!d) return <AppShell title="Campaigns"><ErrorBanner message={error} />{!error && <div className="qx-empty-state">Loading…</div>}</AppShell>;
+  if (!d) return <AppShell title="Campaigns"><ErrorBanner message={error} />{!error && <Spinner />}</AppShell>;
 
   const promoteNow = d.approval_mode === "promote_immediately";
   const hasLink = !!d.tracking_url;
@@ -135,7 +137,9 @@ export function PublisherCampaignDetailPage() {
       <Panel icon={<IconLink width={22} height={22} />} title="Your Tracking Link" sub="Use this personal link in your placements, creatives, and traffic sources."
         action={hasLink ? <button className="qx-btn" onClick={() => copy(finalUrl)}><IconCopy width={16} height={16} /> {copied ? "Copied ✓" : "Copy Link"}</button> : undefined}>
         {!hasLink ? (
-          d.access_status === "pending" ? <div className="qx-dashed-empty">Access request pending. You'll get your link as soon as it's approved.</div>
+          d.link_status === "paused" ? <div className="qx-dashed-empty">Your link for this campaign is paused. Please contact your manager.</div>
+            : d.link_status === "revoked" ? <div className="qx-dashed-empty">Your link for this campaign was revoked. Please contact your manager.</div>
+            : d.access_status === "pending" ? <div className="qx-dashed-empty">Access request pending. You'll get your link as soon as it's approved.</div>
             : d.access_status === "rejected" ? <div className="qx-dashed-empty">Your access request for this campaign was rejected.</div>
             : <button className="qx-btn qx-btn-primary qx-btn-lg" disabled={busy} onClick={requestAccess}>{promoteNow ? "Promote now" : "Request access"}</button>
         ) : (
@@ -225,8 +229,8 @@ export function PublisherCampaignDetailPage() {
         <div className="qx-access-ok">
           <IconCheck width={22} height={22} />
           <div>
-            <strong>{hasLink ? (promoteNow ? "Promote Immediately" : "Approved") : d.access_status === "pending" ? "Approval Pending" : promoteNow ? "Promote Immediately" : "Approval Required"}</strong>
-            {hasLink ? "Your tracking link is ready to use." : promoteNow ? "No approval needed. Get your tracking link above." : "A manager must approve you before you can promote this campaign."}
+            <strong>{d.link_status === "paused" ? "Link Paused" : d.link_status === "revoked" ? "Link Revoked" : hasLink ? (promoteNow ? "Promote Immediately" : "Approved") : d.access_status === "pending" ? "Approval Pending" : promoteNow ? "Promote Immediately" : "Approval Required"}</strong>
+            {d.link_status === "paused" || d.link_status === "revoked" ? "Contact your manager to use this campaign again." : hasLink ? "Your tracking link is ready to use." : promoteNow ? "No approval needed. Get your tracking link above." : "A manager must approve you before you can promote this campaign."}
           </div>
         </div>
       </Panel>

@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/Spinner";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { AppShell } from "../../components/AppShell";
@@ -8,7 +9,7 @@ import { IconFilter, IconSearch } from "../../components/Icons";
 interface Available {
   campaign_id: string; name: string; logo_url: string | null; tracking_only: boolean; status: string;
   approval_mode: "promote_immediately" | "requires_approval"; tracking_window_hours: number | null;
-  total_payout: number | null; kind: string; countries: string[]; access_status: "pending" | "approved" | "rejected" | null; has_link: boolean;
+  total_payout: number | null; kind: string; countries: string[]; access_status: "pending" | "approved" | "rejected" | null; has_link: boolean; link_status?: string | null;
 }
 interface Resp { items: Available[]; total: number; facets: { categories: string[]; countries: string[] } }
 const PAGE_SIZE = 12;
@@ -75,7 +76,7 @@ export function PublisherBrowsePage() {
           </select>
         </div>
       </div>
-      {!data ? <div className="qx-empty-state">Loading…</div> : data.items.length === 0 ? (
+      {!data ? <Spinner /> : data.items.length === 0 ? (
         <EmptyState message="No campaigns match your filters." />
       ) : (
         <CampaignTable
@@ -94,7 +95,7 @@ export function PublisherBrowsePage() {
                   ? c.countries.map((code) => <span key={code} className="qx-country">{flag(code)} {code}</span>)
                   : <span className="qx-country">🌐 All</span>}
               </div>,
-              c.has_link ? <StatusBadge status="approved" /> : c.access_status ? <StatusBadge status={c.access_status} /> :
+              c.link_status === "paused" || c.link_status === "revoked" ? <StatusBadge status={c.link_status} /> : c.has_link ? <StatusBadge status="approved" /> : c.access_status ? <StatusBadge status={c.access_status} /> :
                 <span className="qx-csub">{c.approval_mode === "requires_approval" ? "Approval required" : "Open"}</span>,
             ];
           }}

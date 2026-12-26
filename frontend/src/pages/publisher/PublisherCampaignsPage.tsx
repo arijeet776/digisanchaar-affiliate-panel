@@ -1,3 +1,4 @@
+import { Spinner } from "../../components/Spinner";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import { AppShell } from "../../components/AppShell";
@@ -36,7 +37,7 @@ export function PublisherCampaignsPage() {
           <input className="qx-input" placeholder="Search approved campaigns by name or ID…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search approved campaigns" />
         </div>
       </div>
-      {!items ? <div className="qx-empty-state">Loading…</div> : rows.length === 0 ? (
+      {!items ? <Spinner /> : rows.length === 0 ? (
         <div data-testid="publisher-campaigns-empty"><EmptyState message="No approved campaigns yet. Open All Campaigns to start promoting." /></div>
       ) : (
         <div data-testid="publisher-campaigns-list">

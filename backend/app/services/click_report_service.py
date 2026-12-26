@@ -7,6 +7,7 @@ publishers and publishers to their own clicks, server-side.
 """
 from datetime import datetime, timedelta, timezone
 
+from app.core.concurrency import gather_limited
 from app.core.enums import Role
 from app.core.exceptions import ForbiddenError, ServiceUnavailableError
 from app.core.rbac import CurrentUser
@@ -66,13 +67,12 @@ async def list_clicks(user: CurrentUser, *, campaign_id: str | None, publisher_i
     except Exception as exc:  # noqa: BLE001
         raise ServiceUnavailableError("Click store unavailable") from exc
 
-    titles: dict[str, str | None] = {}
+    cids = list(dict.fromkeys(d["campaign_id"] for d in docs))
+    camps = await gather_limited([campaign_repository.get_campaign(c) for c in cids])
+    titles = {cid: (camp["summary"]["name"] if camp else None) for cid, camp in zip(cids, camps)}
     items = []
     for d in docs:
         cid = d["campaign_id"]
-        if cid not in titles:
-            camp = await campaign_repository.get_campaign(cid)
-            titles[cid] = camp["summary"]["name"] if camp else None
         row = {
             "campaign_title": titles[cid],
             "click_id": d["digisnr_click_id"],

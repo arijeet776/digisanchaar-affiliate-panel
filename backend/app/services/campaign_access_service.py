@@ -6,9 +6,11 @@ self-serve here; managers approve only their own publishers, Super Admin
 approves any. Server-authoritative: publisher identity always comes from
 the authenticated user, never the request body.
 """
+import asyncio
 import math
 
 from app.core import audit_actions
+from app.core.concurrency import gather_limited
 from app.core.enums import CampaignApplicationStatus, CampaignApprovalMode, CampaignStatus, Role
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, ValidationAppError
 from app.core.rbac import CurrentUser
@@ -27,10 +29,6 @@ async def _publisher_profile(user: CurrentUser) -> dict:
 
 def _mode(config: dict | None) -> str:
     return (config or {}).get("approval_mode") or CampaignApprovalMode.PROMOTE_IMMEDIATELY.value
-
-
-async def _link_for(campaign_id: str, publisher_id: str) -> dict | None:
-    return await tracking_repository.find_active_link(campaign_id, publisher_id)
 
 
 def _normalize_custom_payouts(cfg: dict | None, custom_payouts: dict[str, float] | None) -> dict[str, float] | None:
@@ -79,9 +77,14 @@ async def list_available(user: CurrentUser, skip: int, limit: int, search: str |
     profile = await _publisher_profile(user)
     campaigns, _ = await campaign_repository.list_campaigns(CampaignStatus.ACTIVE, None, search, 0, 500)
     access = {a["campaign_id"]: a for a in await repo.list_for_publisher(profile["publisher_id"])}
+    configs = await gather_limited([campaign_repository.get_current_config(c) for c in campaigns])
+    my_links: dict[str, str] = {}
+    for link in await tracking_repository.list_links(publisher_id=profile["publisher_id"], limit=1000):
+        if my_links.get(link["campaign_id"]) != "active":
+            my_links[link["campaign_id"]] = link["status"]
     items = []
-    for c in campaigns:
-        cfg = await campaign_repository.get_current_config(c) or {}
+    for c, cfg in zip(campaigns, configs):
+        cfg = cfg or {}
         if category and (cfg.get("category") or "") != category:
             continue
         if kind and (cfg.get("kind") or "standard") != kind:
@@ -91,7 +94,6 @@ async def list_available(user: CurrentUser, skip: int, limit: int, search: str |
         if mode and _mode(cfg) != mode:
             continue
         acc = access.get(c["campaign_id"])
-        link = await _link_for(c["campaign_id"], profile["publisher_id"])
         events = publisher_events(cfg, access.get(c["campaign_id"]))
         items.append({
             "campaign_id": c["campaign_id"],
@@ -110,7 +112,8 @@ async def list_available(user: CurrentUser, skip: int, limit: int, search: str |
             "events": events,
             "total_payout": round(sum(e["payout"] for e in events), 2) if events else None,
             "access_status": acc["status"] if acc else None,
-            "has_link": link is not None,
+            "has_link": my_links.get(c["campaign_id"]) == "active",
+            "link_status": my_links.get(c["campaign_id"]),
         })
     if sort == "payout":
         items.sort(key=lambda i: i["total_payout"] or 0, reverse=True)
@@ -166,9 +169,9 @@ async def list_applications(user: CurrentUser, status: str | None, skip: int, li
             raise ForbiddenError("Manager profile not found")
         manager_id = m["manager_id"]
     items, total = await repo.list_filtered(manager_id, status, skip, limit)
-    for it in items:
-        c = await campaign_repository.get_campaign(it["campaign_id"])
-        p = await publisher_repository.get_publisher_by_publisher_id(it["publisher_id"])
+    async def enrich(it: dict) -> None:
+        c, p = await asyncio.gather(campaign_repository.get_campaign(it["campaign_id"]),
+                                    publisher_repository.get_publisher_by_publisher_id(it["publisher_id"]))
         it["campaign_name"] = c["summary"]["name"] if c else None
         it["publisher_name"] = p["display_name"] if p else None
         cfg = await campaign_repository.get_current_config(c) if c else None
@@ -176,6 +179,12 @@ async def list_applications(user: CurrentUser, status: str | None, skip: int, li
         # same time they approve — publishers don't all have the same reach.
         it["events"] = [{"event_name": e["event_name"], "default_payout": e["payout"]} for e in (cfg or {}).get("events", [])]
         it["custom_payouts"] = it.get("custom_payouts") or None
+        link = (await tracking_repository.find_current_link(it["campaign_id"], it["publisher_id"])
+                if it["status"] == CampaignApplicationStatus.APPROVED.value else None)
+        it["link_id"] = link["link_id"] if link else None
+        it["link_status"] = link["status"] if link else None
+
+    await gather_limited([enrich(it) for it in items])
     return {"items": items, "total": total}
 
 

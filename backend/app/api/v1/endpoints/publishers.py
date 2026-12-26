@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 
+from app.core.concurrency import gather_limited
 from app.core.enums import AccountStatus, Role
 from app.core.exceptions import ForbiddenError
 from app.core.rbac import CurrentUser, require_role
@@ -72,8 +73,8 @@ async def list_publishers(
 
     manager_names = {m["manager_id"]: m["display_name"] for m in await manager_repository.list_managers()}
     joined = []
-    for p in profiles:
-        u = await db["users"].find_one({"_id": ObjectId(p["user_id"])})
+    users = await gather_limited([db["users"].find_one({"_id": ObjectId(p["user_id"])}) for p in profiles])
+    for p, u in zip(profiles, users):
         if u is None:
             continue
         if status is not None and u["account_status"] != status.value:
